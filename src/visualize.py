@@ -34,10 +34,15 @@ def save(fig, name, title, subtitle):
     print("wrote figures/" + name)
 
 
-def end_label(ax, s, fmt):
+def end_label(ax, s, fmt, dy=0):
     ax.plot(s.index[-1], s.iloc[-1], "o", ms=7, color=BLUE, mec="white", mew=1.5)
-    ax.annotate(fmt.format(s.iloc[-1]), (s.index[-1], s.iloc[-1]), xytext=(7, 0),
+    ax.annotate(fmt.format(s.iloc[-1]), (s.index[-1], s.iloc[-1]), xytext=(7, dy),
                 textcoords="offset points", va="center", fontweight="bold")
+
+
+def all_years(x):
+    """Insert missing seasons as NaN so charts show a gap instead of bridging it."""
+    return x.reindex(range(x.index.min(), x.index.max() + 1))
 
 
 def load():
@@ -49,9 +54,14 @@ def load():
 
 
 def home_games(t):
-    """One row per game, from the home team's side."""
-    h = t[t.MATCHUP.str.contains("vs.", regex=False)]
-    v = t[t.MATCHUP.str.contains("@", regex=False)]
+    """One row per game, from the home team's side.
+
+    Neutral-site games (NBA Cup finals, Paris, Mexico City...) are listed as "@" for
+    both teams from 2024-25 on; they have no home team, so they are left out.
+    """
+    is_home = t.MATCHUP.str.contains("vs.", regex=False)
+    h = t[is_home]
+    v = t[~is_home & t.GAME_ID.isin(h.GAME_ID)]
     return h.merge(v, on="GAME_ID", suffixes=("", "_AWAY"), validate="one_to_one")
 
 
@@ -60,7 +70,7 @@ def coverage(t):
             "OREB", "DREB", "STL", "BLK", "TOV", "FG3M", "FG3A"]
     rs = t[t.SEASON_TYPE == "Regular Season"].copy()
     rs.loc[rs.MIN == 0, "MIN"] = np.nan
-    f = rs.groupby("YEAR")[cols].agg(lambda s: s.notna().mean())
+    f = all_years(rs.groupby("YEAR")[cols].agg(lambda s: s.notna().mean()))
     fig, ax = plt.subplots(figsize=(11, 5.6))
     im = ax.imshow(f.T, aspect="auto", cmap=RAMP, vmin=0, vmax=1,
                    extent=(f.index[0] - .5, f.index[-1] + .5, len(cols) - .5, -.5))
@@ -74,17 +84,18 @@ def coverage(t):
     cb = fig.colorbar(im, ax=ax, pad=.015, shrink=.6, format=lambda v, _: f"{v:.0%}")
     cb.outline.set_visible(False)
     save(fig, "01_data_coverage.png", "Which box-score stats exist in which season",
-         "Share of regular-season team-games with a value. White gaps are data the league never recorded or never digitized.")
+         "Share of regular-season team-games with a value. Pale cells are stats missing from the feed for that season.")
 
 
 def trends(t, a):
     rs, ar = t[t.SEASON_TYPE == "Regular Season"], a[a.SEASON_TYPE == "Regular Season"]
     series = [("Points per team per game", rs.groupby("YEAR").PTS.mean(), "{:.0f}"),
-              ("3-point attempts per team per game", rs[rs.YEAR >= 1980].groupby("YEAR").FG3A.mean(), "{:.0f}"),
+              ("3-point attempts per team per game", rs[rs.YEAR >= 1986].groupby("YEAR").FG3A.mean(), "{:.0f}"),
               ("Points per 100 possessions", ar.groupby("YEAR").OFF_RATING.mean(), "{:.0f}"),
               ("Pace (possessions per 48 minutes)", ar.groupby("YEAR").PACE.mean(), "{:.0f}")]
     fig, axes = plt.subplots(2, 2, figsize=(11, 6.6))
     for ax, (name, s, fmt) in zip(axes.flat, series):
+        s = all_years(s)
         ax.plot(s.index, s, color=BLUE, solid_capstyle="round")
         end_label(ax, s, fmt)
         ax.set_title(name)
@@ -95,16 +106,16 @@ def trends(t, a):
 
 def home_court(g):
     rs = g[g.SEASON_TYPE == "Regular Season"]
-    s = rs.groupby("YEAR").WL.agg(lambda x: (x == "W").mean() * 100)
+    s = all_years(rs.groupby("YEAR").WL.agg(lambda x: (x == "W").mean() * 100))
     fig, ax = plt.subplots(figsize=(11, 4.6))
     ax.axhline(50, color=MUTED, lw=1.5, ls=(0, (6, 4)))
     ax.text(s.index[0], 50.6, "Coin flip, 50%", color=MUTED)
     ax.plot(s.index, s, color=BLUE)
-    end_label(ax, s, "{:.0f}%")
+    end_label(ax, s, "{:.0f}%", dy=11)
     ax.yaxis.set_major_formatter(lambda v, _: f"{v:.0f}%")
     ax.set_xlabel("Season ending")
     save(fig, "03_home_advantage.png", "Home-court advantage has shrunk",
-         "Home team win rate, regular season. This is the baseline accuracy of always picking the home team.")
+         "Home team win rate, regular season. This is the accuracy of always picking the home team. The last point is the season in progress.")
 
 
 def margins(g):
@@ -116,6 +127,7 @@ def margins(g):
     ax.axvline(m.mean(), color=MUTED, lw=1.5, ls=(0, (6, 4)))
     ax.text(m.mean() + .8, n.max() * 1.04, f"Mean {m.mean():+.1f}", color=MUTED)
     ax.yaxis.set_major_formatter(lambda v, _: f"{v:.0f}%")
+    ax.set_yticks(range(int(n.max()) + 1))
     ax.set_xlabel("Home team's final margin (points)")
     ax.set_ylabel("Share of games")
     save(fig, "04_margin_distribution.png", "Single games are noisy",
@@ -159,7 +171,7 @@ def signal(t):
     a1.set_ylim(0, 100)
     a1.yaxis.set_major_formatter(lambda v, _: f"{v:.0f}%")
     a1.set_title("Home win rate by pregame gap in average margin")
-    a1.set_xlabel("Home minus away, average margin entering the game (12 equal-size groups)")
+    a1.set_xlabel("Home minus away average margin (12 equal-size groups)")
     a2.barh(r.index, r, height=.5, color=[BLUE if v >= 0 else RED for v in r])
     for i, v in enumerate(r):
         a2.text(v + (.008 if v >= 0 else -.008), i, f"{v:+.2f}", va="center", ha="left" if v >= 0 else "right")
@@ -169,11 +181,14 @@ def signal(t):
     a2.margins(x=.16)
     a2.set_title("Correlation with final home margin")
     a2.set_xlabel("Each feature is home minus away, before tip-off")
-    pick = ((d > -g.PLUS_MINUS.mean()) == (g.WIN == 1)).mean()
+    hit = (d > -g.PLUS_MINUS.mean()) == (g.WIN == 1)
+    new = g.YEAR >= 2022
     save(fig, "05_pregame_signal.png", "Team strength before tip-off carries real signal",
          f"{len(g):,} regular-season games since 1996-97 where both teams had played at least 10. No same-game stats used.")
     print(f"baselines on those games: always home {g.WIN.mean():.1%}; "
-          f"better season margin plus home edge {pick:.1%}")
+          f"better season margin plus home edge {hit.mean():.1%}")
+    print(f"since 2021-22 ({new.sum():,} games): always home {g.WIN[new].mean():.1%}; "
+          f"margin plus home edge {hit[new].mean():.1%}")
 
 
 def current(a):

@@ -27,7 +27,7 @@ print("Seasons missing:", sorted({f"{y}-{(y+1)%100:02d}" for y in range(1946, 20
 g = t.assign(home=t.MATCHUP.str.contains("vs.", regex=False)).groupby("GAME_ID")
 print("Games without exactly 2 team rows:", int((g.size() != 2).sum()))
 bad_home = g.home.sum().ne(1)
-print("Games without exactly 1 home team:", int(bad_home.sum()),
+print("Neutral-site games (no home team listed):", int(bad_home.sum()),
       t[t.GAME_ID.isin(bad_home[bad_home].index)].groupby("SEASON").GAME_ID.nunique().to_dict())
 print("Games without exactly 1 winner:", int((g.WL.apply(lambda s: (s == "W").sum()) != 1).sum()))
 m = g.PTS.agg(["max", "min"])

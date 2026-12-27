@@ -122,6 +122,7 @@ def fetch(job):
 def combine(table):
     frames = [pd.read_parquet(p) for p in sorted((RAW / table).glob("*.parquet"))]
     df = pd.concat([f for f in frames if len(f)], ignore_index=True)
+    df = df[df["WL"].notna()]  # cancelled or unfinished games have no winner
     df["GAME_DATE"] = pd.to_datetime(df["GAME_DATE"].str[:10])
     # The IST feed can repeat regular-season games: keep the regular-season copy.
     order = {"Regular Season": 0, "Playoffs": 1, "PlayIn": 2, "IST": 3}
