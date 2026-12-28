@@ -4,6 +4,10 @@ Predicts NBA games and player stat lines before tip-off, using the official inju
 estimates win odds while games are being played. All three models were tested once on a full season
 they had never seen.
 
+<img src="figures/live_odds_replay.png" width="640" alt="Win odds for the New York Knicks through Game 4 of the 2026 NBA Finals. They start at 56%, fall to 1% early in the fourth quarter, and end at 100% after a one-point win.">
+
+*The live model replayed on Game 4 of the 2026 NBA Finals, a season it never trained on.*
+
 ## Results
 
 **Games, 2025-26 (1,322 games, one-time test)**
