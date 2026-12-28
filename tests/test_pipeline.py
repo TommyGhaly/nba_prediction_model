@@ -257,3 +257,28 @@ def test_injury_report_feature(raw, players):
     assert np.allclose(a[r.SEASON <= "2023-24"], b[r.SEASON <= "2023-24"])
     assert not np.allclose(a[r.SEASON == "2024-25"], b[r.SEASON == "2024-25"])
     assert a.between(0, 1).all()
+
+
+def test_watch_mode_saves_only_real_changes(tmp_path, monkeypatch):
+    import tonight
+    monkeypatch.setattr(tonight, "LOG", tmp_path / "log.csv")
+    def rows(margins, when, model="2024-25 v2"):
+        return pd.DataFrame({"game_id": ["001", "002"], "margin_report": margins, "home_win_report": .5,
+                             "trained_through": model, "predicted_at_utc": when})
+    first = rows([3.123456, -2.0], "2026-01-01T20:00:00Z")
+    assert len(tonight.changed(first, tonight.last_saved())) == 2  # nothing saved yet
+    tonight.save(first)
+    assert tonight.changed(first, tonight.last_saved()).empty  # rounding in the file is not news
+    second = rows([3.123456, -4.5], "2026-01-01T20:15:00Z")
+    assert tonight.changed(second, tonight.last_saved()).game_id.tolist() == ["002"]
+    tonight.save(tonight.changed(second, tonight.last_saved()))
+    assert tonight.last_saved().margin_report.to_dict() == {"001": 3.1235, "002": -4.5}
+    assert len(tonight.changed(rows([3.123456, -4.5], "x", "2025-26 v3"), tonight.last_saved())) == 2
+
+
+def test_started_games_are_locked():
+    import tonight
+    from datetime import datetime, timezone
+    d = pd.DataFrame({"game_id": ["1", "2"], "tipoff_utc": ["2026-01-02T00:30:00Z", "2026-01-02T03:00:00Z"]})
+    now = datetime(2026, 1, 2, 0, 30, tzinfo=timezone.utc)
+    assert tonight.not_started(d, now).game_id.tolist() == ["2"]

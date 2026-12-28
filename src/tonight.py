@@ -1,11 +1,13 @@
 """Predict today's NBA games and keep a timestamped record.
 
 Usage:
-  python src/fetch_data.py       first, to load last night's results
-  python src/tonight.py          predict games that have not started
+  python src/tonight.py --watch  load last night's results, then update the predictions
+                                 whenever a new injury report changes them, until the last tip-off
+  python src/tonight.py          predict once (run src/fetch_data.py first for new results)
   python src/tonight.py --score  check saved predictions against results
 """
 import argparse
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -15,12 +17,15 @@ import pandas as pd
 from nba_api.live.nba.endpoints import scoreboard
 
 import evaluation as ev
+import fetch_data
 import injuries
 from availability import add_report_status, chance_of_sitting, format_reports, list_rosters
 from features import build, load
 
 ROOT = Path(__file__).resolve().parents[1]
 LOG = ROOT / "predictions/log.csv"
+CHECK_EVERY = 300  # seconds; reports come out every 15 minutes, a little after the quarter hour
+MIN_CHANGE = 0.01  # points of margin that count as news
 SEASON_TYPES = {"2": "Regular Season", "4": "Playoffs", "5": "PlayIn", "6": "IST"}
 
 
@@ -90,23 +95,18 @@ def absences(team, players, reports, new):
         if len(unsure):
             text += "; may sit: " + ", ".join(f"{x.PLAYER_NAME} {x.sit:.0%}" for x in unsure.itertuples())
         notes[g.GAME_ID, g.TEAM_ID] = text + ("" if d.filed.any() else " (nothing listed yet, used last game)")
-    return notes, filed
+    chances = {(x.GAME_ID, x.TEAM_ID, x.PLAYER_NAME): x.sit for x in r.itertuples()}
+    return notes, filed, chances
 
 
-def predict():
-    new = upcoming_games()
-    if new.empty:
-        return print("No games left to start today.")
-    team, advanced, players, reports = load()
-    latest = team.GAME_DATE.max()
-    if (new.GAME_DATE.min() - latest).days > 1:
-        print(f"Warning: newest result is {latest:%b %d}. Run src/fetch_data.py if games were played since.")
-    path = injuries.download_latest()
+def predict(new, data, path):
+    """Predictions for games that have not tipped off, with notes and each player's chance of sitting."""
+    team, advanced, players, reports = data
     team, advanced = add_unplayed(team, advanced, new)
     reports = pd.concat([reports[reports.GAME_DATE < new.GAME_DATE.min()], tonights_report(path, new)])
     _, games = build(team, advanced, players, reports)
     games = games[games.game_id.isin(new.GAME_ID)]
-    notes, filed = absences(team, players, reports, new)
+    notes, filed, chances = absences(team, players, reports, new)
 
     saved = joblib.load(ROOT / "models/game_ridge.joblib")
     versions = {"last_game": without_news(games), "report": games}
@@ -120,11 +120,36 @@ def predict():
     out["injury_report"], out["trained_through"] = path.stem, f"{saved['trained_through']} v{saved['version']}"
     for side in ("home", "away"):
         out[f"{side}_report_in"] = [filed[k] for k in zip(games.game_id, games[f"{side}_id"])]
-    out = out[pd.to_datetime(out.tipoff_utc, utc=True) > now]
+    return not_started(out, now), notes, chances
+
+
+def not_started(games, now=None):
+    now = now or datetime.now(timezone.utc)
+    return games[pd.to_datetime(games.tipoff_utc, utc=True) > now] if len(games) else games
+
+
+def last_saved():
+    """The newest logged prediction for each game."""
+    if not LOG.exists():
+        return pd.DataFrame(columns=["margin_report", "home_win_report", "trained_through"])
+    log = pd.read_csv(LOG, dtype={"game_id": str}).sort_values("predicted_at_utc", kind="stable")
+    return log.drop_duplicates("game_id", keep="last").set_index("game_id")
+
+
+def changed(out, before):
+    """Rows that are new, come from another model, or moved by at least MIN_CHANGE points."""
+    old = before.reindex(out.game_id)
+    moved = (out.margin_report.to_numpy() - old.margin_report.to_numpy(float).round(4))
+    same = (np.abs(moved) < MIN_CHANGE) & (old.trained_through.to_numpy() == out.trained_through.to_numpy())
+    return out[~same]
+
+
+def save(out):
     LOG.parent.mkdir(exist_ok=True)
     out.to_csv(LOG, mode="a", header=not LOG.exists(), index=False, float_format="%.4f")
 
-    print(f"Injury report {path.stem}; results through {latest:%B %d}\n")
+
+def describe(out, new, notes):
     for g in out.sort_values("tipoff_utc").itertuples():
         p, m = g.home_win_report, g.margin_report
         pick, chance = (g.home_team, p) if p >= .5 else (g.away_team, 1 - p)
@@ -132,7 +157,75 @@ def predict():
               f"(last-game rule: {g.home_team} {g.margin_last_game:+.1f})")
         for t in new[new.GAME_ID == g.game_id].itertuples():
             print(f"    {t.TEAM_ABBREVIATION}: {notes[t.GAME_ID, t.TEAM_ID]}")
+
+
+def describe_changes(out, new, before, chances, earlier):
+    teams = new.drop_duplicates("TEAM_ID").set_index("TEAM_ID").TEAM_ABBREVIATION
+    for g in out.itertuples():
+        old = before.home_win_report.get(g.game_id)
+        start = "new" if old is None else f"{old:.0%}"
+        print(f"  {g.away_team} at {g.home_team}: {g.home_team} {start} -> {g.home_win_report:.0%} "
+              f"({g.home_team} {g.margin_report:+.1f})")
+        for key, sit in chances.items():
+            was = (earlier or {}).get(key)
+            if key[0] == g.game_id and was is not None and abs(sit - was) >= .1:
+                print(f"      {teams[key[1]]} {key[2]}: {was:.0%} -> {sit:.0%} to sit out")
+
+
+def games_left():
+    new = upcoming_games()
+    return new[pd.to_datetime(new.tipoff, utc=True) > datetime.now(timezone.utc)] if len(new) else new
+
+
+def predict_once():
+    new = games_left()
+    if new.empty:
+        return print("No games left to start today.")
+    data = load()
+    latest = data[0].GAME_DATE.max()
+    if (new.GAME_DATE.min() - latest).days > 1:
+        print(f"Warning: newest result is {latest:%b %d}. Run src/fetch_data.py if games were played since.")
+    path = injuries.download_latest()
+    out, notes, _ = predict(new, data, path)
+    save(out)
+    print(f"Injury report {path.stem}; results through {latest:%B %d}\n")
+    describe(out, new, notes)
     print(f"\nSaved to {LOG.relative_to(ROOT)}")
+
+
+def watch():
+    """Check for a new report every few minutes. Save and announce only real changes."""
+    print("Loading last night's results...", flush=True)
+    try:
+        fetch_data.main()
+    except (Exception, SystemExit) as e:
+        print(f"Could not refresh results ({e}); using what is already downloaded.")
+    data, seen, earlier = load(), None, None
+    while True:
+        clock = f"{datetime.now():%-I:%M %p}"
+        try:
+            new = games_left()
+            if new.empty:
+                return print(f"{clock}  every game has started; done")
+            path = injuries.download_latest()
+            if (path, tuple(new.GAME_ID)) != seen:
+                out, notes, chances = predict(new, data, path)
+                before = last_saved()
+                news = changed(out, before)
+                save(news)
+                if seen is None:
+                    print(f"\n{clock}  report {path.stem}, {len(news)} updated\n")
+                    describe(out, new, notes)
+                    print(f"\nChecking every {CHECK_EVERY // 60} minutes. Press Ctrl+C to stop.\n", flush=True)
+                elif len(news):
+                    print(f"{clock}  report {path.stem}")
+                    describe_changes(news, new, before, chances, earlier)
+                else:
+                    print(f"{clock}  report {path.stem}: no change")
+                seen, earlier = (path, tuple(new.GAME_ID)), chances
+        except Exception as e:
+            print(f"{clock}  check failed ({type(e).__name__}: {str(e)[:80]}); trying again")
+        time.sleep(CHECK_EVERY)
 
 
 def score():
@@ -151,4 +244,9 @@ def score():
 if __name__ == "__main__":
     args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     args.add_argument("--score", action="store_true")
-    score() if args.parse_args().score else predict()
+    args.add_argument("--watch", action="store_true")
+    args = args.parse_args()
+    try:
+        score() if args.score else watch() if args.watch else predict_once()
+    except KeyboardInterrupt:
+        print("\nStopped.")

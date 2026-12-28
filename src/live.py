@@ -57,8 +57,9 @@ def pregame_predictions():
     return log.drop_duplicates("game_id", keep="last").set_index("game_id").margin_report.to_dict()
 
 
-def show(spread, pregame):
+def show(spread):
     """Print the current odds and return True once every game is over."""
+    pregame = pregame_predictions()  # read every time, so tonight.py --watch updates show up
     games = scoreboard.ScoreBoard(timeout=20).get_dict()["scoreboard"]["games"]
     print(f"\n{datetime.now():%-I:%M:%S %p}")
     rows = []
@@ -162,6 +163,16 @@ if __name__ == "__main__":
     elif args.backtest:
         backtest()
     else:
-        saved, predictions = joblib.load(ROOT / "models/game_ridge.joblib"), pregame_predictions()
-        while not show(saved["spread"], predictions) and args.watch:
-            time.sleep(max(args.watch, 15))
+        spread = joblib.load(ROOT / "models/game_ridge.joblib")["spread"]
+        try:
+            while True:
+                try:
+                    finished = show(spread)
+                except Exception as e:
+                    finished = False
+                    print(f"update failed ({type(e).__name__}); trying again")
+                if finished or not args.watch:
+                    break
+                time.sleep(max(args.watch, 15))
+        except KeyboardInterrupt:
+            print("\nStopped.")
