@@ -58,7 +58,7 @@ th{font-weight:600;color:var(--soft);font-size:14px}th:first-child,td:first-chil
 .range i{position:absolute;top:0;height:12px;border-radius:6px;background:var(--soft);opacity:.45}.range u{position:absolute;top:-2px;width:2px;height:16px;background:var(--ink)}
 .range b{position:absolute;top:3px;left:0;height:6px;border-radius:3px;background:var(--home)}
 ul{list-style:none;margin:0;padding:0}li{padding:8px 0;border-bottom:1px solid var(--line)}li:last-child{border:0}
-.pick{font-size:22px;font-weight:700;margin:0 0 12px}.tags{display:flex;flex-wrap:wrap;gap:6px}.tags li{border:1px solid var(--line);border-radius:7px;padding:3px 10px;font-size:15px}.tags li:last-child{border:1px solid var(--line)}.tags small{color:var(--soft)}.tags small.w{color:var(--warn);font-weight:600}
+.pick{font-size:22px;font-weight:700;margin:0 0 12px}.tags{display:flex;flex-wrap:wrap;gap:6px}.tags li{border:1px solid var(--line);border-radius:7px;padding:3px 10px;font-size:15px}.tags li:last-child{border:1px solid var(--line)}.tags small{color:var(--soft)}.tags li.out,.tags li.out:last-child{border-color:var(--down);color:var(--down);background:color-mix(in srgb,var(--down) 12%,transparent)}.tags .out small{color:inherit;font-weight:700}
 .move{display:grid;grid-template-columns:4.6em 1fr;gap:12px;align-items:baseline}.move b{font-variant-numeric:tabular-nums}
 pre{margin:0;font:13px/1.5 ui-monospace,Menlo,monospace;overflow-x:auto}
 #tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);padding:7px 11px;border-radius:7px;font-size:14px;line-height:1.35;display:none;max-width:280px;z-index:2}
@@ -244,7 +244,7 @@ function availability(g) {
   for (const side of ["away", "home"]) { const note = g.pregame?.[side + "_note"]; if (!note) continue;
     const [out, maybe] = note.replace(" (nothing listed yet, used last game)", "").replace(/^missing /, "").split("; may sit: "), names = t => t && t !== "no regulars" ? t.split(", ") : [];
     box.append(h("h4", {}, h("i", {class: "key " + side}), g[side + "_name"] || g[side]), h("ul", {class: "tags"},
-      ...names(out).map(n => h("li", {}, n, h("small", {class: "w"}, " out"))), ...names(maybe).map(t => h("li", {}, t.replace(/ \d+%$/, ""), h("small", {}, ` ${t.match(/\d+%$/)?.[0] ?? ""} to sit`))),
+      ...names(out).map(n => h("li", {class: "out"}, n, h("small", {}, " out"))), ...names(maybe).map(t => h("li", {}, t.replace(/ \d+%$/, ""), h("small", {}, ` ${t.match(/\d+%$/)?.[0] ?? ""} to sit`))),
       !names(out).length && !names(maybe).length ? h("li", {}, "No regulars missing") : ""));
     if (!g.pregame.filed[side]) box.append(h("p", {class: "small soft"}, "Nothing on the injury report yet, so this uses the last game.")); }
   if (box.children.length === 1) box.append(h("p", {class: "soft"}, "No injury details saved for this game."));
