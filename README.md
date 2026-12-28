@@ -1,14 +1,31 @@
 # NBA prediction model
 
-Predicts NBA games and player stat lines before tip-off, using the official injury report, and
-estimates win odds while games are being played. All three models were tested once on a full season
-they had never seen.
+Three machine learning models that predict NBA games, project player stats, and update win odds after
+every basket, with a dashboard that ties them together. Each model was tested once on a full season it
+had never seen, and each beat a simple baseline.
+
+| Model | Predicts | Held-out 2025-26 season | Simple baseline |
+|---|---|---|---|
+| **Games** | Margin and win probability | 69.4% correct, log loss 0.588 | 68.9%, 0.601 |
+| **Players** | Minutes, points, rebounds, assists | Points off by 4.43, minutes by 4.59 | 4.68, 5.15 |
+| **Live** | Win odds during the game | Log loss 0.429 | 0.437 |
+
+**[Open the dashboard](https://tommyghaly.github.io/nba_prediction_model/):** live while my computer is running it, and otherwise a playable replay of the comeback below.
 
 <img src="figures/live_odds_replay.png" width="640" alt="Win odds for the New York Knicks through Game 4 of the 2026 NBA Finals. They start at 56%, fall to 1% early in the fourth quarter, and end at 100% after a one-point win.">
 
 *The live model replayed on Game 4 of the 2026 NBA Finals, a season it never trained on.*
 
-**[Open the dashboard](https://tommyghaly.github.io/nba_prediction_model/):** live while my computer is running it, and otherwise a playable replay of this comeback.
+## The dashboard
+
+<img src="figures/dashboard.png" width="760" alt="The dashboard before Pelicans at Raptors on December 28, 2026, with the pregame pick, missing players and player projections.">
+
+- **Before a game:** the pick, each team's chance of winning, who is out or may sit, and a projection with a
+  likely range for every regular.
+- **During a game:** a stock-style chart of the win odds after every score change, the plays that moved them
+  most, team stats, and each player's numbers beside his projection.
+- **All day:** a check of the official injury report every five minutes. Predictions are updated and logged when
+  a report changes them, then scored the next day.
 
 ## Results
 
@@ -100,7 +117,8 @@ python3.13 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ```
 
-Build everything once. The two downloads are deliberately slow so the servers do not block you.
+Build everything once. The downloads are deliberately slow so the servers do not block you: allow about an
+hour for the first two.
 
 ```bash
 .venv/bin/python src/fetch_data.py
@@ -113,7 +131,7 @@ Build everything once. The two downloads are deliberately slow so the servers do
 
 The live model also needs play-by-play. The quick way is to put the `cdnnba` season files from
 [shufinskiy/nba_data](https://github.com/shufinskiy/nba_data) in `data/archive/`. The first script
-downloads one season from the NBA, so the second can check the archive against it.
+downloads one season from the NBA, which takes over an hour, so the second can check the archive against it.
 
 ```bash
 .venv/bin/python src/play_by_play.py 2022-23
@@ -126,7 +144,7 @@ Then, on a game day:
 
 | Command | What it does |
 |---|---|
-| `.venv/bin/python src/dashboard.py` | Opens a page at http://127.0.0.1:8765 with all three models. It checks the injury report on demand or every 5 minutes, and replaces the next three commands. Add `--share` to feed the public page, read-only (needs `cloudflared` and `gh`; set your own repository in `src/share.py`) |
+| `.venv/bin/python src/dashboard.py` | Opens a page at http://127.0.0.1:8765 with all three models. It checks the injury report on demand or every 5 minutes, and replaces the next three commands. Add `--share` to feed the public page, read-only (needs `cloudflared` and `gh`; set your own repository and page address in `src/share.py`) |
 | `.venv/bin/python src/tonight.py --watch` | Loads new results, scores old predictions, and updates tonight's picks as injury reports change |
 | `.venv/bin/python src/player_tonight.py` | Projects tonight's players. Add team codes, such as `BOS CLE`, to show only those |
 | `.venv/bin/python src/live.py --watch 30` | Live win odds, refreshed every 30 seconds |
@@ -138,7 +156,7 @@ Then, on a game day:
 - One game is very hard to predict: results land about 14 points either side of even a good forecast.
 - Player projections cover regulars and assume the player plays. His chance of sitting out is shown
   next to them.
-- The live model has been tested by replaying past games. The NBA feed does not flag injuries during a
+- The live model has only been tested by replaying past games so far. The NBA feed does not flag injuries during a
   game, so a player who leaves hurt only shows up as being off the court for a long time.
 - 2025-26 appeared in early exploratory charts, though no model was trained or tuned on it.
 - The models are trained through 2024-25.
