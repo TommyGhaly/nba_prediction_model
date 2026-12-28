@@ -1,0 +1,167 @@
+"""Live win odds from the score, the time left and the pregame prediction.
+
+The lead is treated as a random walk: the pregame margin arrives evenly over the game, and
+the uncertainty shrinks with the square root of the time left. Scores swing more late in games
+than a plain random walk allows, so the spread widens as time runs down.
+
+Usage:
+  python src/live.py               odds for today's games now
+  python src/live.py --watch 30    refresh every 30 seconds until all games end
+  python src/live.py --fit         refit how much the spread widens, on earlier seasons
+  python src/live.py --backtest    replay past games to check the odds
+"""
+import argparse
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from pathlib import Path
+
+import joblib
+import numpy as np
+import pandas as pd
+from nba_api.live.nba.endpoints import scoreboard
+from scipy.stats import norm
+
+import evaluation as ev
+import game_model as gm
+from play_by_play import minute_snapshots, seconds_left
+
+ROOT = Path(__file__).resolve().parents[1]
+GAME_SECONDS = 48 * 60
+SAMPLE_GAMES = 120
+FIT_SEASONS, FIT_GAMES = ["2020-21", "2021-22", "2022-23"], 200
+LATE_SPREAD = 0.4  # extra spread by the final buzzer, as a share; from --fit
+
+
+def live_win_probability(lead, seconds, pregame_margin, spread, late=None):
+    """Chance the home team wins. A tie with no time left is 50%: overtime."""
+    t = np.asarray(seconds, float) / GAME_SECONDS
+    expected = np.asarray(lead, float) + np.asarray(pregame_margin, float) * t
+    late = LATE_SPREAD if late is None else late
+    wide = spread * (1 + late * (1 - np.minimum(t, 1)))
+    return norm.cdf(expected / (wide * np.sqrt(np.maximum(t, 1e-9))))
+
+
+def fair_odds(p):
+    """American odds with no bookmaker margin, for example -150 or +150."""
+    p = min(max(p, .001), .999)
+    return f"{-100 * p / (1 - p):+.0f}" if p >= .5 else f"{100 * (1 - p) / p:+.0f}"
+
+
+def pregame_predictions():
+    """The last margin saved before tip-off for each game."""
+    path = ROOT / "predictions/log.csv"
+    if not path.exists():
+        return {}
+    log = pd.read_csv(path, dtype={"game_id": str}).sort_values("predicted_at_utc")
+    return log.drop_duplicates("game_id", keep="last").set_index("game_id").margin_report.to_dict()
+
+
+def show(spread, pregame):
+    """Print the current odds and return True once every game is over."""
+    games = scoreboard.ScoreBoard(timeout=20).get_dict()["scoreboard"]["games"]
+    print(f"\n{datetime.now():%-I:%M:%S %p}")
+    rows = []
+    for g in games:
+        home, away = g["homeTeam"], g["awayTeam"]
+        name = f"{away['teamTricode']} at {home['teamTricode']}"
+        status = g["gameStatusText"].strip()
+        margin = pregame.get(g["gameId"])
+        note = "" if margin is not None else "  (no pregame prediction: assuming even teams)"
+        if g["gameStatus"] == 3:
+            print(f"  {name:11s} final {away['score']}-{home['score']}")
+            continue
+        started = g["gameStatus"] == 2
+        left = seconds_left(g["period"], g["gameClock"]) if started else GAME_SECONDS
+        lead = home["score"] - away["score"] if started else 0
+        p = float(live_win_probability(lead, left, margin or 0, spread))
+        score = f"{away['score']}-{home['score']}, {status}" if started else status
+        print(f"  {name:11s} {score:22s} {home['teamTricode']} {p:4.0%} ({fair_odds(p)})   "
+              f"{away['teamTricode']} {1 - p:4.0%} ({fair_odds(1 - p)}){note}")
+        if started:
+            rows.append({"seen_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                         "game_id": g["gameId"], "period": g["period"], "seconds_left": left,
+                         "lead": lead, "pregame_margin": margin, "home_win": round(p, 4)})
+    if rows:
+        path = ROOT / "data/live_log.csv"
+        pd.DataFrame(rows).to_csv(path, mode="a", header=not path.exists(), index=False)
+    return all(g["gameStatus"] == 3 for g in games)
+
+
+def replay(seasons, count):
+    """Minute-by-minute scores for a random sample of games, with their pregame predictions."""
+    games = pd.read_parquet(ROOT / "data/features/games.parquet")
+    params = joblib.load(ROOT / "models/game_ridge.joblib")["params"]
+    parts = []
+    for season in seasons:
+        model, spread = gm.fit(gm.ridge, gm.RIDGE_COLUMNS, params, games[games.season < season])
+        new = games[(games.season == season) & (games.neutral == 0)]
+        parts.append(new[["game_id", "home_margin"]].assign(
+            pregame=model.predict(new[gm.RIDGE_COLUMNS]), spread=spread))
+    sample = pd.concat(parts).sample(count, random_state=0)
+    with ThreadPoolExecutor(2) as pool:
+        s = pd.concat(pool.map(minute_snapshots, sample.game_id)).merge(sample, on="game_id")
+    if not (s.final_margin == s.home_margin).all():
+        raise ValueError("play-by-play and box score disagree on a final score")
+    return s
+
+
+def fit_late_spread():
+    """Most likely widening, given how far scores really moved after each minute."""
+    s = replay(FIT_SEASONS, FIT_GAMES)
+    s = s[s.period <= 4]
+    t = (s.seconds_left / GAME_SECONDS).to_numpy()
+    move = ((s.home_margin - s.lead - s.pregame * t) / np.sqrt(t)).to_numpy()
+    grid = np.arange(0, 1.01, .02)
+    nll = np.array([-norm.logpdf(move, scale=s.spread.to_numpy() * (1 + k * (1 - t))) for k in grid])
+    by_game = pd.DataFrame(nll.T).groupby(s.game_id.to_numpy()).mean().to_numpy()
+    pick = np.random.default_rng(0).integers(0, len(by_game), (2000, len(by_game)))
+    best = grid[by_game[pick].mean(1).argmin(1)]
+    print(f"late spread {grid[by_game.mean(0).argmin()]:.2f} "
+          f"(95% range {np.percentile(best, 2.5):.2f} to {np.percentile(best, 97.5):.2f}), {len(by_game)} games")
+    for minutes in (36, 24, 12, 6, 2):
+        print(f"  {minutes:2d} min left: scores moved like a spread of {move[t == minutes / 48].std():.1f}")
+
+
+def backtest():
+    """Replay validation games, using only pregame and in-game information."""
+    s = replay(ev.VALIDATION, SAMPLE_GAMES)
+    s["home_win"] = (s.home_margin > 0).astype(int)
+    versions = {"pregame only": live_win_probability(0, GAME_SECONDS, s.pregame, s.spread),
+                "score only": live_win_probability(s.lead, s.seconds_left, 0, s.spread),
+                "no widening": live_win_probability(s.lead, s.seconds_left, s.pregame, s.spread, late=0),
+                "live model": live_win_probability(s.lead, s.seconds_left, s.pregame, s.spread)}
+    regulation = s.period <= 4
+    rows = {}
+    for label, minutes in (("tip-off", 48), ("after Q1", 36), ("halftime", 24), ("after Q3", 12),
+                           ("6 min left", 6), ("2 min left", 2)):
+        at = regulation & (s.seconds_left == minutes * 60)
+        rows[label] = {n: gm.losses(s[at].assign(pred_win=p[at])).mean() for n, p in versions.items()}
+        rows[label]["accuracy"] = ((versions["live model"][at] > .5) == (s.home_win[at] == 1)).mean()
+    print(f"\nLog loss by moment, {s.game_id.nunique()} games")
+    print(pd.DataFrame(rows).T.round(3).to_string())
+    s["pred_win"] = versions["live model"]
+    print("\nCalibration over every minute\n" + ev.calibration(s).round(3).to_string())
+    by_game = pd.DataFrame({n: gm.losses(s.assign(pred_win=p)) for n, p in versions.items()}).groupby(
+        s.game_id.to_numpy()).mean()
+    pick = np.random.default_rng(0).integers(0, len(by_game), (4000, len(by_game)))
+    for n in ("pregame only", "score only", "no widening"):
+        gain = (by_game[n] - by_game["live model"]).to_numpy()
+        low, high = np.percentile(gain[pick].mean(1), [2.5, 97.5])
+        print(f"live model gain over {n}: {gain.mean():+.3f} ({low:+.3f} to {high:+.3f})")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--watch", type=int, metavar="SECONDS")
+    parser.add_argument("--backtest", action="store_true")
+    parser.add_argument("--fit", action="store_true")
+    args = parser.parse_args()
+    if args.fit:
+        fit_late_spread()
+    elif args.backtest:
+        backtest()
+    else:
+        saved, predictions = joblib.load(ROOT / "models/game_ridge.joblib"), pregame_predictions()
+        while not show(saved["spread"], predictions) and args.watch:
+            time.sleep(max(args.watch, 15))

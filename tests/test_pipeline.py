@@ -211,3 +211,28 @@ def test_scoring_uses_the_last_prediction_for_each_game(raw, tmp_path, monkeypat
     tonight.score()
     table = pd.read_csv(__import__("io").StringIO(capsys.readouterr().out), sep=r"\s+")
     assert (table.games == len(home)).all() and (table.accuracy == 1).all() and (table.margin_mae == 0).all()
+
+
+def test_only_reports_printed_before_tipoff_are_kept():
+    from fetch_injuries import newest_before_tip, tip_time
+    day = pd.Timestamp("2021-03-21")
+    assert tip_time(day, "01:00(ET)").hour == 13 and tip_time(day, "12:30(ET)").hour == 12
+    assert tip_time(day, "11:00(ET)").hour == 11 and tip_time(day, "10:30(ET)").hour == 22
+    tip = day + pd.Timedelta(hours=19)
+    rows = pd.DataFrame({"date": day, "matchup": "A@B", "team_key": "a", "player_key": "x", "tip": tip,
+                         "issued": [tip - pd.Timedelta(hours=h) for h in (20, 2, 0, -1)],
+                         "status": ["Questionable", "Out", "Available", "Available"]})
+    assert newest_before_tip(rows).status.tolist() == ["Out"]
+
+
+def test_live_odds_behave():
+    from live import GAME_SECONDS, fair_odds, live_win_probability as p
+    from play_by_play import seconds_left
+    assert p(0, GAME_SECONDS, 6, 14) == pytest.approx(ev.win_probability([6], 14)[0])  # same as pregame
+    assert p(5, 720, 3, 14) == pytest.approx(1 - p(-5, 720, -3, 14))  # same from either side
+    assert p(3, 0, -9, 14) == pytest.approx(1) and p(-1, 0, 9, 14) == pytest.approx(0)
+    assert p(0, 0, 9, 14) == pytest.approx(.5, abs=1e-3)
+    assert p(5, 120, 0, 14) > p(5, 720, 0, 14) > p(5, 1440, 0, 14)
+    assert seconds_left(1, "PT12M00.00S") == 2880 and seconds_left(4, "PT00M30.50S") == 30.5
+    assert seconds_left(2, "") == 1440 and seconds_left(5, "PT05M00.00S") == 300
+    assert fair_odds(.6) == "-150" and fair_odds(.4) == "+150"
