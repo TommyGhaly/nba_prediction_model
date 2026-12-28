@@ -282,3 +282,110 @@ def test_started_games_are_locked():
     d = pd.DataFrame({"game_id": ["1", "2"], "tipoff_utc": ["2026-01-02T00:30:00Z", "2026-01-02T03:00:00Z"]})
     now = datetime(2026, 1, 2, 0, 30, tzinfo=timezone.utc)
     assert tonight.not_started(d, now).game_id.tolist() == ["2"]
+
+
+@pytest.fixture(scope="session")
+def one_game(raw):
+    """A cached game with its box score and each player's norms."""
+    import live_features as lf
+    import play_by_play as pbp
+    games = pd.read_parquet(ft.DATA / "features/games.parquet", columns=["game_id", "season", "home_id", "away_id"])
+    cached = {p.name[:10] for p in pbp.FOLDER.glob("*.json.gz")}
+    games = games[games.game_id.isin(cached) & (games.season == "2023-24")]
+    if games.empty:
+        pytest.skip("no play-by-play downloaded")
+    g = games.iloc[0]
+    n = lf.norms_before_each_game(raw[2])
+    norms = n[n.GAME_ID == g.game_id].set_index("PLAYER_ID")[["minutes", "ws", "form"]].to_dict("index")
+    return g, pbp.actions(g.game_id), norms
+
+
+def test_rebuilt_game_matches_the_box_score(raw, one_game):
+    from game_state import GameState, in_order, starters
+    g, events, _ = one_game
+    first = starters(events)
+    assert all(len(first[t]) == 5 for t in (g.home_id, g.away_id))
+    state = GameState(g.home_id, g.away_id, first)
+    for e in in_order(events):
+        state.update(e)
+    box = raw[2][raw[2].GAME_ID == g.game_id].set_index("PLAYER_ID")
+    for player, row in box.iterrows():
+        assert abs(state.seconds[player] / 60 - row.MIN) <= 1.2
+        assert state.stats[player]["PTS"] == row.PTS and state.stats[player]["PF"] == row.PF
+
+
+def test_live_features_ignore_later_events(one_game, monkeypatch):
+    """Erase everything after halftime. Features up to halftime must not move."""
+    import live_features as lf
+    from game_state import elapsed_at, starters
+    from play_by_play import clock_seconds
+    g, events, norms = one_game
+    full = lf.replay(g.game_id, g.home_id, g.away_id, norms)
+    early = [e for e in events if elapsed_at(e["period"], clock_seconds(e["clock"])) < 1440]
+    lineup = starters(events)
+    monkeypatch.setattr(lf, "actions", lambda game_id: early)
+    monkeypatch.setattr(lf, "starters", lambda e: lineup)  # starters are announced before tip-off
+    cut = lf.replay(g.game_id, g.home_id, g.away_id, norms)
+    pd.testing.assert_frame_equal(full[full.seconds_left >= 1440], cut[cut.seconds_left >= 1440])
+    assert not np.allclose(full.form[full.seconds_left < 1000], cut.form[cut.seconds_left < 1000])
+
+
+def test_live_corrections_treat_both_teams_alike(one_game):
+    import live_model as lm
+    import live_features as lf
+    g, _, norms = one_game
+    rng = np.random.default_rng(0)
+    d = pd.concat([lf.replay(g.game_id, g.home_id, g.away_id, norms)] * 60, ignore_index=True)
+    d[lf.FEATURES + ["lead"]] += rng.normal(size=(len(d), len(lf.FEATURES) + 1))
+    d["pregame"], d["home_margin"] = rng.normal(2, 5, len(d)), rng.normal(2, 13, len(d))
+    flipped = d.assign(**{c: -d[c] for c in lf.FEATURES + ["lead", "pregame", "home_margin"]})
+    for model in (lm.LinearCorrection(), lm.TreeCorrection(trees=20)):
+        model.fit(d)
+        np.testing.assert_allclose(model.predict(flipped), -model.predict(d), atol=1e-6)
+
+
+def test_player_features_ignore_tonight_and_later(raw):
+    """Distort every box score from the cutoff on. Player features up to that day must not move."""
+    import player_features as pf
+    team, adv, players, reports = (d[d.SEASON >= "2020-21"] if "SEASON" in d else d for d in raw)
+    rng = np.random.default_rng(0)
+    late = (players.GAME_DATE >= CUTOFF).to_numpy()
+    changed = players.copy()
+    for c in ("MIN", "PTS", "REB", "AST", "FGA", "WS"):
+        changed.loc[late, c] = changed.loc[late, c] * rng.uniform(.2, 3, late.sum())
+    a, b = (pf.build_players(team, adv, p, reports) for p in (players, changed))
+    key = ["GAME_ID", "PLAYER_ID"]
+    day = a.GAME_DATE <= CUTOFF
+    pd.testing.assert_frame_equal(a.loc[day, key + pf.FEATURES], b.loc[b.GAME_DATE <= CUTOFF, key + pf.FEATURES])
+    after = a.GAME_DATE > CUTOFF + pd.Timedelta(days=10)
+    for c in ("min_10", "pts_rate", "vs_team_pts", "allows_reb_similar", "star_out_min", "ws_share_change", "opp_best_big"):
+        assert not np.allclose(a.loc[after, c], b.loc[after, c], equal_nan=True), c
+
+
+def test_tonights_players_get_the_same_features_as_past_ones(raw):
+    """Project a past day as if it had not happened. Features must equal the training ones."""
+    import player_features as pf
+    import tonight
+    from player_tonight import blank_rows
+    team, adv, players, reports = (d[d.SEASON >= "2020-21"] if "SEASON" in d else d for d in raw)
+    real = pf.build_players(team, adv, players, reports)
+    real = real[real.GAME_DATE == CUTOFF].reset_index(drop=True)
+    past = [d[d.GAME_DATE < CUTOFF] for d in (team, adv, players)]
+    games = team[team.GAME_DATE == CUTOFF]
+    keys = ["GAME_ID", "GAME_DATE", "SEASON", "SEASON_TYPE", "TEAM_ID", "TEAM_ABBREVIATION", "TEAM_NAME", "MATCHUP"]
+    team2, adv2 = tonight.add_unplayed(past[0], past[1], games[keys])
+    squad = players[players.GAME_DATE == CUTOFF]
+    live = pf.build_players(team2, adv2, blank_rows(past[2], squad), reports[reports.GAME_DATE <= CUTOFF])
+    live = live[live.GAME_DATE == CUTOFF].reset_index(drop=True)
+    assert len(real) > 100
+    pd.testing.assert_frame_equal(real[["PLAYER_ID"] + pf.FEATURES], live[["PLAYER_ID"] + pf.FEATURES], check_dtype=False)
+
+
+def test_player_ranges_cover_most_results():
+    from player_model import likely_range, range_table
+    rng = np.random.default_rng(0)
+    guess = pd.Series(rng.uniform(2, 30, 20000))
+    actual = guess + rng.normal(size=20000) * np.sqrt(guess)
+    low, high = likely_range(range_table(guess, actual), guess.to_numpy())
+    assert ((actual >= low) & (actual <= high)).mean() == pytest.approx(.8, abs=.02)
+    assert (low >= 0).all()

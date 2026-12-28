@@ -165,14 +165,15 @@ if __name__ == "__main__":
     else:
         spread = joblib.load(ROOT / "models/game_ridge.joblib")["spread"]
         try:
+            failures = 0
             while True:
                 try:
-                    finished = show(spread)
-                except Exception as e:
-                    finished = False
-                    print(f"update failed ({type(e).__name__}); trying again")
+                    finished, failures = show(spread), 0
+                except Exception as e:  # wait longer each time: the server blocks eager clients
+                    finished, failures = False, failures + 1
+                    print(f"{datetime.now():%-I:%M:%S %p}  update failed ({type(e).__name__})")
                 if finished or not args.watch:
                     break
-                time.sleep(max(args.watch, 15))
+                time.sleep(min(max(args.watch, 15) * 2 ** failures, 600))
         except KeyboardInterrupt:
             print("\nStopped.")

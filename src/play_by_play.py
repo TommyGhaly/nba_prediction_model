@@ -2,6 +2,7 @@
 import gzip
 import json
 import re
+import sys
 import time
 from pathlib import Path
 
@@ -9,7 +10,9 @@ import pandas as pd
 from nba_api.live.nba.endpoints import playbyplay
 
 FOLDER = Path(__file__).resolve().parents[1] / "data/play_by_play"
-INTERVAL = 0.7
+# This server also runs the live scoreboard, and it blocked us after about 700 requests at
+# 2 a second. Go slowly, stop at the first refusal, and do not download during games.
+INTERVAL = 3.0
 
 
 def clock_seconds(text):
@@ -33,6 +36,8 @@ def actions(game_id):
         try:
             data = playbyplay.PlayByPlay(game_id, timeout=20).get_dict()["game"]["actions"]
             break
+        except json.JSONDecodeError:
+            raise SystemExit(f"the server refused {game_id}; stop, wait an hour or more, then run again")
         except Exception as e:
             print(f"retry {game_id}: {type(e).__name__}", flush=True)
             if attempt == 3:
@@ -57,3 +62,20 @@ def minute_snapshots(game_id):
             rows.append({"game_id": game_id, "period": period, "clock": left,
                          "seconds_left": left + max(0, 4 - period) * 720, "lead": home - away})
     return pd.DataFrame(rows).assign(final_margin=e.home.max() - e.away.max())
+
+
+def download(seasons):
+    """Fetch every game of the seasons given, one at a time. Safe to stop and restart."""
+    games = pd.read_parquet(FOLDER.parent / "features/games.parquet", columns=["game_id", "season"])
+    wanted = [g for g in games[games.season.isin(seasons)].game_id if not (FOLDER / f"{g}.json.gz").exists()]
+    print(f"{len(wanted)} games to download", flush=True)
+    for i, game_id in enumerate(wanted, 1):
+        actions(game_id)
+        if i % 100 == 0 or i == len(wanted):
+            print(f"{i}/{len(wanted)}", flush=True)
+
+
+if __name__ == "__main__":
+    if "2025-26" in sys.argv[1:]:
+        sys.exit("2025-26 is held back for the live model's final test")
+    download(sys.argv[1:] or ["2022-23", "2023-24", "2024-25"])
