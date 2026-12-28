@@ -1,8 +1,8 @@
 # NBA prediction model
 
 Predicts NBA games and player stat lines before tip-off, using the official injury report, and
-estimates win odds while games are being played. The game and player models were each tested once
-on a full season they had never seen.
+estimates win odds while games are being played. All three models were tested once on a full season
+they had never seen.
 
 ## Results
 
@@ -29,17 +29,18 @@ improves by 0.012 (95% range 0.004 to 0.020).
 The rolling average is the last 5 games for minutes and the last 20 for the rest, whichever was
 toughest to beat in validation. Full output is in [results/](results/).
 
-**Live win odds, 2023-24 and 2024-25 (2,628 games, validation seasons)**
+**Live win odds, 2025-26 (1,316 games, one-time test)**
 
-| Log loss | Simple formula | Trained model |
-|---|---|---|
-| Halftime | 0.4929 | **0.4825** |
-| 6 minutes left | 0.2907 | **0.2872** |
-| Every minute of every game | 0.4491 | **0.4397** |
+| Log loss | Simple formula | This model | Picks the winner |
+|---|---|---|---|
+| Halftime | 0.4722 | **0.4638** | 77.3% |
+| After the 3rd quarter | 0.3645 | **0.3624** | 82.8% |
+| 6 minutes left | 0.2721 | **0.2696** | 86.9% |
+| Every minute of every game | 0.4365 | **0.4289** | 78.5% |
 
-About two thirds of that gain comes from weighing the lead and the pregame prediction better. Possession,
-lineups, fouls and player form add the rest: 0.003 (95% range 0.001 to 0.005). The final test on 2025-26
-has not been run for this model.
+The overall gain is 0.0076 (95% range 0.0038 to 0.0113). Most of it comes from weighing the lead and the
+pregame prediction better. Possession, lineups, fouls and player form added a clear 0.003 on 2023-24 and
+2024-25, but only 0.0014 here (95% range -0.0010 to 0.0038), so on this season alone their part could be luck.
 
 **Live record.** Predictions are logged with a timestamp in [predictions/](predictions/) and pushed
 before games start. The running score is in [results/live_record.txt](results/live_record.txt).
@@ -77,7 +78,7 @@ before games start. The running score is in [results/live_record.txt](results/li
 | Missing players, weighted by win shares | Clear gain |
 | Injury reports instead of "missed the last game" | Gain, mostly when a strong player's status had just changed |
 | Missing teammates, for player minutes | The largest gain of the feature groups tested |
-| Minutes and win shares each team still has available, during a game | Small gain, with other player features |
+| Minutes and win shares each team still has available, during a game | Small gain in validation, not confirmed in the final test |
 | Hot or cold shooting, during a game | No measurable gain beyond the score |
 | A player's record against tonight's opponent | No measurable gain |
 | A player's record against top defenses and rebounders | No measurable gain |
@@ -145,7 +146,7 @@ Then, on a game day:
 | `src/game_model.py`, `src/evaluation.py`, `src/final_test.py` | Game model and testing |
 | `src/player_features.py`, `src/player_model.py`, `src/final_test_players.py` | Player models |
 | `src/tonight.py`, `src/player_tonight.py`, `src/live.py`, `src/score.py` | Daily use |
-| `src/game_state.py`, `src/live_features.py`, `src/live_model.py` | Live model |
+| `src/game_state.py`, `src/live_features.py`, `src/live_model.py`, `src/final_test_live.py` | Live model |
 | `src/visualize.py`, `src/check_data.py` | Charts and data checks |
 
 Data comes from public NBA endpoints and, for bulk play-by-play, from shufinskiy/nba_data (Apache-2.0). This project is not affiliated with the NBA.

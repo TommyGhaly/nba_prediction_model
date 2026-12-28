@@ -1,0 +1,31 @@
+Live model final test, 2025-26: 1316 games, 65,800 moments
+
+Log loss
+             simple formula rescaled only THE MODEL picks winner
+tip-off              0.5877        0.5834    0.5817        69.8%
+after Q1             0.5567        0.5446    0.5424        71.4%
+halftime             0.4722        0.4656    0.4638        77.3%
+after Q3             0.3645        0.3613    0.3624        82.8%
+6 min left           0.2721        0.2707    0.2696        86.9%
+2 min left           0.1755        0.1749    0.1743        91.5%
+30 sec left          0.1222        0.1233    0.1215        95.4%
+every moment         0.4365        0.4303    0.4289        78.5%
+
+gained over the simple formula: +0.0076 (95% range +0.0038 to +0.0113)
+gained over rescaling alone:    +0.0014 (95% range -0.0010 to +0.0038)
+
+Calibration
+               games  predicted  actual
+pred_win                               
+(-0.001, 0.1]   8577      0.028   0.027
+(0.1, 0.2]      4484      0.151   0.172
+(0.2, 0.3]      4909      0.251   0.249
+(0.3, 0.4]      5470      0.351   0.365
+(0.4, 0.5]      5803      0.451   0.485
+(0.5, 0.6]      6149      0.550   0.586
+(0.6, 0.7]      6171      0.650   0.681
+(0.7, 0.8]      6477      0.750   0.764
+(0.8, 0.9]      6126      0.850   0.862
+(0.9, 1.0]     11634      0.972   0.982
+
+PASSED

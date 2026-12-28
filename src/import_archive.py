@@ -4,13 +4,16 @@ Put cdnnba_<season>.tar.xz files anywhere under data/archive/. Every game also d
 NBA is compared event by event, and nothing is imported if they disagree too often. Files that came
 from the NBA are never replaced.
 
-Usage: python src/import_archive.py [--check]   (--check compares without importing)
+Usage: python src/import_archive.py [--check] [--final-test]
+  --check       compare without importing
+  --final-test  also import 2025-26, which is held back for the live model's final test
 """
 import gzip
 import json
 import sys
 import tarfile
 from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 
 import pandas as pd
 
@@ -33,7 +36,7 @@ def read(path):
     d["game_id"] = d.gameId.astype(int).astype(str).str.zfill(10)
     games = {}
     for game_id, rows in d.groupby("game_id"):
-        if game_id[3:5] == "25":  # 2025-26 is the live model's final test
+        if game_id[3:5] == "25" and "--final-test" not in sys.argv[1:]:  # 2025-26 is the live model's final test
             continue
         games[game_id] = [{k: (int(v) if k in NUMBERS else str(v)) for k, v in r.items() if not pd.isna(v)}
                           for r in rows[NUMBERS + TEXT].to_dict("records")]
@@ -65,7 +68,7 @@ def process(path):
 
 
 def main(check_only):
-    with ProcessPoolExecutor(4) as pool:
+    with ProcessPoolExecutor(4, mp_context=get_context("fork")) as pool:  # workers must see the flags
         results = list(pool.map(process, sorted(ARCHIVE.rglob("cdnnba_*.tar.xz"))))
     same = total = 0
     for name, games, compared, exact, s, t, new in results:
