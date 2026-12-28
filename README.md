@@ -8,6 +8,8 @@ they had never seen.
 
 *The live model replayed on Game 4 of the 2026 NBA Finals, a season it never trained on.*
 
+**[Try the demo](https://tommyghaly.github.io/nba_prediction_model/):** play the comeback and explore the dashboard in your browser.
+
 ## Results
 
 **Games, 2025-26 (1,322 games, one-time test)**
@@ -151,6 +153,7 @@ Then, on a game day:
 | `src/game_model.py`, `src/evaluation.py`, `src/final_test.py` | Game model and testing |
 | `src/player_features.py`, `src/player_model.py`, `src/final_test_players.py` | Player models |
 | `src/tonight.py`, `src/player_tonight.py`, `src/live.py`, `src/score.py`, `src/dashboard.py` | Daily use |
+| `src/build_demo.py`, `docs/` | Public demo page |
 | `src/game_state.py`, `src/live_features.py`, `src/live_model.py`, `src/final_test_live.py` | Live model |
 | `src/visualize.py`, `src/check_data.py` | Charts and data checks |
 
