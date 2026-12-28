@@ -196,21 +196,39 @@ def test_injury_report_layout():
         parse_pages([two])
 
 
-def test_scoring_uses_the_last_prediction_for_each_game(raw, tmp_path, monkeypatch, capsys):
-    import tonight
+def test_scoring_uses_the_last_prediction_for_each_game(raw, tmp_path, monkeypatch):
+    import score
     home = raw[0][(raw[0].GAME_DATE == CUTOFF) & raw[0].MATCHUP.str.contains("vs.", regex=False)]
     def log(margin, win, when):
-        return pd.DataFrame({"game_id": home.GAME_ID, "home_team": home.TEAM_ABBREVIATION, "predicted_at_utc": when,
+        return pd.DataFrame({"game_id": home.GAME_ID, "date": "2024-01-15", "home_team": home.TEAM_ABBREVIATION,
+                             "away_team": home.MATCHUP.str[-3:], "tipoff_utc": "2024-01-16T00:00:00Z", "predicted_at_utc": when,
                              **{f"margin_{n}": margin for n in ("report", "last_game")},
                              **{f"home_win_{n}": win for n in ("report", "last_game")}})
     wrong = log(-home.PLUS_MINUS, (home.PLUS_MINUS < 0) * .8 + .1, "2024-01-15T15:00:00Z")
     right = log(home.PLUS_MINUS, (home.PLUS_MINUS > 0) * .8 + .1, "2024-01-15T22:00:00Z")
-    path = tmp_path / "log.csv"
-    pd.concat([right, wrong]).to_csv(path, index=False)
-    monkeypatch.setattr(tonight, "LOG", path)
-    tonight.score()
-    table = pd.read_csv(__import__("io").StringIO(capsys.readouterr().out), sep=r"\s+")
-    assert (table.games == len(home)).all() and (table.accuracy == 1).all() and (table.margin_mae == 0).all()
+    monkeypatch.setattr(score, "GAME_LOG", tmp_path / "log.csv")
+    pd.concat([right, wrong]).to_csv(tmp_path / "log.csv", index=False)
+    text = score.score_games(raw[0])
+    assert f"{len(home)} scored, 0 waiting" in text
+    assert text.count("  right") == min(len(home), 15) and "wrong" not in text
+
+
+def test_player_scoring(raw, tmp_path, monkeypatch):
+    """Perfect projections score zero error, and a player who sat is counted apart."""
+    import score
+    day = raw[2][(raw[2].GAME_DATE == CUTOFF) & (raw[2].MIN > 0)].head(40)
+    log = day[["GAME_ID", "PLAYER_ID", "PLAYER_NAME", "MIN", "PTS", "REB", "AST"]].assign(
+        team="X", sit=.1, predicted_at_utc="2024-01-15T22:00:00Z")
+    for c in score.STATS:
+        log[f"{c}_low"], log[f"{c}_high"] = log[c] - 1, log[c] + 1
+    log = pd.concat([log, log.head(1).assign(PLAYER_ID=-1, sit=.6)])
+    monkeypatch.setattr(score, "PLAYER_LOG", tmp_path / "players.csv")
+    log.to_csv(tmp_path / "players.csv", index=False)
+    text = score.score_players(raw[2][raw[2].GAME_DATE <= CUTOFF], raw[0])
+    assert "40 projections scored; 1 did not play (4.6 expected)" in text
+    row = next(line.split() for line in text.splitlines() if line.startswith("PTS"))
+    assert float(row[1]) == 0 and float(row[2]) > 2 and float(row[3]) == 1
+
 
 
 def test_only_reports_printed_before_tipoff_are_kept():

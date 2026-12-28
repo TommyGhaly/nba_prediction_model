@@ -3,8 +3,8 @@
 Usage:
   python src/tonight.py --watch  load last night's results, then update the predictions
                                  whenever a new injury report changes them, until the last tip-off
+                                 (also scores finished predictions; see score.py)
   python src/tonight.py          predict once (run src/fetch_data.py first for new results)
-  python src/tonight.py --score  check saved predictions against results
 """
 import argparse
 import time
@@ -19,6 +19,7 @@ from nba_api.live.nba.endpoints import scoreboard
 import evaluation as ev
 import fetch_data
 import injuries
+import score
 from availability import add_report_status, chance_of_sitting, format_reports, list_rosters
 from features import build, load
 
@@ -200,6 +201,10 @@ def watch():
         fetch_data.main()
     except (Exception, SystemExit) as e:
         print(f"Could not refresh results ({e}); using what is already downloaded.")
+    try:
+        score.main()
+    except Exception as e:
+        print(f"Could not score earlier predictions ({type(e).__name__}: {e})")
     data, seen, earlier = load(), None, None
     while True:
         clock = f"{datetime.now():%-I:%M %p}"
@@ -228,25 +233,11 @@ def watch():
         time.sleep(CHECK_EVERY)
 
 
-def score():
-    log = pd.read_csv(LOG, dtype={"game_id": str})
-    log = log.sort_values("predicted_at_utc").drop_duplicates("game_id", keep="last")
-    team = pd.read_parquet(ROOT / "data/team_games.parquet")
-    done = log.merge(team[["GAME_ID", "TEAM_ABBREVIATION", "PLUS_MINUS"]], how="inner",
-                     left_on=["game_id", "home_team"], right_on=["GAME_ID", "TEAM_ABBREVIATION"])
-    if done.empty:
-        return print("No predicted games have finished yet. Run src/fetch_data.py for new results.")
-    done["home_margin"], done["home_win"] = done.PLUS_MINUS, (done.PLUS_MINUS > 0).astype(int)
-    print(pd.DataFrame({n: ev.game_scores(done.assign(pred_margin=done[f"margin_{n}"], pred_win=done[f"home_win_{n}"]))
-                        for n in ("report", "last_game")}).T.round(3).to_string())
-
-
 if __name__ == "__main__":
     args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    args.add_argument("--score", action="store_true")
     args.add_argument("--watch", action="store_true")
     args = args.parse_args()
     try:
-        score() if args.score else watch() if args.watch else predict_once()
+        watch() if args.watch else predict_once()
     except KeyboardInterrupt:
         print("\nStopped.")
