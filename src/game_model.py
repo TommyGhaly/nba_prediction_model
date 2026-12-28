@@ -21,6 +21,7 @@ from features import AVAILABILITY, FEATURES
 
 ROOT = Path(__file__).resolve().parents[1]
 TUNING = ["2018-19", "2019-20", "2020-21", "2021-22", "2022-23"]
+VERSION = 2  # 1: missed the last game; 2: adds injury reports
 SPREAD_SEASONS = 2  # newest training seasons used to measure out-of-sample error
 
 DIFFS = [f"diff_{c}" for c in FEATURES]
@@ -132,7 +133,7 @@ def main():
     (ROOT / "models").mkdir(exist_ok=True)
     for name, (make, columns, params) in chosen.items():
         model, spread = fit(make, columns, params, history)
-        joblib.dump({"model": model, "spread": spread, "columns": columns, "params": params,
+        joblib.dump({"model": model, "spread": spread, "columns": columns, "params": params, "version": VERSION,
                      "trained_through": history.season.max()}, ROOT / f"models/game_{name}.joblib")
         if name == "ridge":
             w = pd.Series(model[-1].coef_, columns).sort_values(key=abs, ascending=False)

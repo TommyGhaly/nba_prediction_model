@@ -17,6 +17,8 @@ URL = "https://ak-static.cms.nba.com/referee/injury/Injury-Report_{}.pdf"
 EASTERN = ZoneInfo("America/New_York")
 # This name wraps onto two lines in old reports, so it can be read as two teams.
 SPLIT_NAMES = {"minnesota": "minnesotatimberwolves", "timberwolves": "minnesotatimberwolves"}
+# Injury report name on the left, box score name on the right.
+ALIASES = {"nicolasclaxton": "nicclaxton", "nenehilario": "nene", "hansenyang": "yanghansen"}
 STATUSES = {"Out", "Doubtful", "Questionable", "Probable", "Available"}
 REQUIRED = {"GameDate", "GameTime", "Matchup", "Team", "PlayerName", "CurrentStatus", "Reason"}
 HEADERS = REQUIRED | {"Category", "PreviousStatus", "PreviousReason"}  # extras in some old reports
@@ -52,7 +54,8 @@ def player_key(name):
         last, first = name.split(",", 1)
         name = first + " " + last
     text = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
-    return simple(re.sub(r"(?<=[a-z\s])(Jr\.?|Sr\.?|II|III|IV)\s*$", "", text.strip()))
+    key = simple(re.sub(r"(?<=[a-z\s])(Jr\.?|Sr\.?|II|III|IV)\s*$", "", text.strip()))
+    return ALIASES.get(key, key)
 
 
 def group_lines(words, gap=3):

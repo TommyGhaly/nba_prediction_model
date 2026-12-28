@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from availability import load_players, missing_strength
+from availability import load_players, load_reports, missing_strength
 
 DATA = Path(__file__).resolve().parents[1] / "data"
 FIRST_SEASON = "1997-98"  # advanced stats start in 1996-97, which only seeds the priors
@@ -29,14 +29,16 @@ HOME_EDGE_START = 3.0
 
 STATS = ["avg_margin", "win_pct", "off_rating", "def_rating", "pace", "efg", "opp_efg",
          "tov_pct", "opp_tov_pct", "oreb_pct", "ft_rate"]
-# Win shares and minutes missing as of the last game, and the season average so far.
-AVAILABILITY = ["lagged_win_shares", "lagged_minutes", "usual_win_shares", "usual_minutes"]
+# Win shares and minutes missing as of the last game, what the injury report changes,
+# and the season average so far.
+AVAILABILITY = ["lagged_win_shares", "lagged_minutes", "news_win_shares", "news_minutes",
+                "usual_win_shares", "usual_minutes"]
 FEATURES = STATS + AVAILABILITY + ["margin_recent", "elo", "rest", "back_to_back", "games_last_7", "games_played"]
 
 
 def load():
     team = pd.read_parquet(DATA / "team_games.parquet")
-    return team, pd.read_parquet(DATA / "team_advanced.parquet"), load_players(team)
+    return team, pd.read_parquet(DATA / "team_advanced.parquet"), load_players(team), load_reports()
 
 
 def make_games(team):
@@ -127,7 +129,7 @@ def make_priors(stats):
     return pd.DataFrame(rows)
 
 
-def make_team_pregame(team, advanced, players, games):
+def make_team_pregame(team, advanced, players, reports, games):
     s = make_team_stats(team, advanced)
     prior = s[["TEAM_ID", "SEASON"]].merge(make_priors(s), how="left", on=["TEAM_ID", "SEASON"])
     by = s.groupby(["TEAM_ID", "SEASON"])
@@ -149,7 +151,7 @@ def make_team_pregame(team, advanced, players, games):
         ["GAME_ID", "TEAM_ID", "elo"], axis=1) for x in ("home", "away")])
     out = out.merge(elo, on=["GAME_ID", "TEAM_ID"], validate="one_to_one")
     # Oracle columns are left behind on purpose: they peek at who played.
-    missing = missing_strength(team, players)[["GAME_ID", "TEAM_ID"] + AVAILABILITY]
+    missing = missing_strength(team, players, reports)[["GAME_ID", "TEAM_ID"] + AVAILABILITY]
     out = out.merge(missing, on=["GAME_ID", "TEAM_ID"], validate="one_to_one")
     out = out.rename(columns={"GAME_ID": "game_id", "GAME_DATE": "date", "SEASON": "season",
                               "SEASON_TYPE": "season_type", "TEAM_ID": "team_id",
@@ -157,10 +159,10 @@ def make_team_pregame(team, advanced, players, games):
     return out[out.season >= FIRST_SEASON].reset_index(drop=True)
 
 
-def build(team, advanced, players):
+def build(team, advanced, players, reports):
     """Return (team_pregame, games)."""
     games = add_elo(add_home_edge(make_games(team)))
-    pregame = make_team_pregame(team, advanced, players, games)
+    pregame = make_team_pregame(team, advanced, players, reports, games)
     g = games.drop(columns=["home_elo", "away_elo"])
     g = g[g.season >= FIRST_SEASON]
     for side in ("home", "away"):

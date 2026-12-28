@@ -6,7 +6,6 @@ Usage:
   python src/tonight.py --score  check saved predictions against results
 """
 import argparse
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -14,17 +13,15 @@ import joblib
 import numpy as np
 import pandas as pd
 from nba_api.live.nba.endpoints import scoreboard
-from nba_api.stats.endpoints import commonteamroster
 
 import evaluation as ev
 import injuries
-from availability import list_rosters
+from availability import add_report_status, chance_of_sitting, format_reports, list_rosters
 from features import build, load
 
 ROOT = Path(__file__).resolve().parents[1]
 LOG = ROOT / "predictions/log.csv"
 SEASON_TYPES = {"2": "Regular Season", "4": "Playoffs", "5": "PlayIn", "6": "IST"}
-MISSING = {"Out", "Doubtful"}
 
 
 def upcoming_games():
@@ -64,72 +61,55 @@ def add_unplayed(team, advanced, new):
     return pd.concat([team, box], ignore_index=True), pd.concat([advanced, rates], ignore_index=True)
 
 
-def current_players(team_id, season):
-    """IDs on the team's roster now, or None if the site does not answer."""
-    time.sleep(1)
-    try:
-        d = commonteamroster.CommonTeamRoster(team_id=team_id, season=season, timeout=20)
-        return set(d.get_data_frames()[0].PLAYER_ID)
-    except Exception as e:
-        print(f"roster lookup failed for {team_id}: {type(e).__name__}")
-        return None
+def tonights_report(path, new):
+    """The live report in the same shape as the training ones, for teams that have filed."""
+    listed, pending = injuries.read_report(path)
+    today = new.assign(team_key=new.TEAM_NAME.map(injuries.simple), date=new.GAME_DATE)[["date", "team_key"]]
+    listed = listed.merge(today, on=["date", "team_key"])
+    waiting = pending.merge(today, on=["date", "team_key"]).team_key
+    listed = listed[~listed.team_key.isin(waiting)]
+    return format_reports(listed, listed[["date", "team_key"]])
 
 
-def missing_from_report(team, players, new, report, lookup=current_players):
-    """Strength listed out tonight per team, or None where no report has been submitted."""
-    listed, pending = report
+def without_news(games):
+    return games.assign(**{c: 0.0 for c in games if "news_" in c})
+
+
+def absences(team, players, reports, new):
+    """Rotation players for tonight with their chance of sitting out, most valuable first."""
     _, squads = list_rosters(team, players)
-    squads = squads[squads.GAME_ID.isin(new.GAME_ID)].copy()
-    squads["key"] = squads.PLAYER_NAME.map(injuries.player_key)
-    result = {}
+    r = add_report_status(squads, reports)
+    r["sit"] = chance_of_sitting(r).where(r.filed, r.lagged_out.astype(float))
+    r = r[r.GAME_ID.isin(new.GAME_ID)].sort_values("win_shares", ascending=False)
+    notes, filed = {}, {}
     for g in new.itertuples():
-        key = injuries.simple(g.TEAM_NAME)
-        ours = listed[(listed.team_key == key) & (listed.date == g.GAME_DATE)]
-        waiting = ((pending.team_key == key) & (pending.date == g.GAME_DATE)).any()
-        squad = squads[(squads.GAME_ID == g.GAME_ID) & (squads.TEAM_ID == g.TEAM_ID)].copy()
-        if waiting or ours.empty:
-            result[g.GAME_ID, g.TEAM_ID] = None
-            continue
-        status = squad.key.map(ours.drop_duplicates("player_key").set_index("player_key").status)
-        # Players who have left the team still count as missing, as they did in training.
-        roster = lookup(g.TEAM_ID, g.SEASON) if (squad.lagged_out & status.isna()).any() else None
-        left = squad.lagged_out & status.isna() & (~squad.PLAYER_ID.isin(roster) if roster else True)
-        out = squad[status.isin(MISSING) | left]
-        result[g.GAME_ID, g.TEAM_ID] = {
-            "win_shares": out.win_shares.sum(), "minutes": out.minutes.sum(),
-            "out": out.sort_values("win_shares", ascending=False).PLAYER_NAME.tolist(),
-            "unsure": squad[status == "Questionable"].PLAYER_NAME.tolist()}
-    return result
-
-
-def use_report(games, missing):
-    games = games.copy()
-    for i, g in games.iterrows():
-        for side in ("home", "away"):
-            m = missing[g.game_id, g[f"{side}_id"]]
-            if m:
-                games.loc[i, [f"{side}_lagged_win_shares", f"{side}_lagged_minutes"]] = m["win_shares"], m["minutes"]
-    for c in ("lagged_win_shares", "lagged_minutes"):
-        games[f"diff_{c}"] = games[f"home_{c}"] - games[f"away_{c}"]
-    return games
+        d = r[(r.GAME_ID == g.GAME_ID) & (r.TEAM_ID == g.TEAM_ID)]
+        filed[g.GAME_ID, g.TEAM_ID] = bool(d.filed.any())
+        out, unsure = d[d.sit >= .9].PLAYER_NAME, d[(d.sit > .3) & (d.sit < .9)]
+        text = "missing " + (", ".join(out) or "no regulars")
+        if len(unsure):
+            text += "; may sit: " + ", ".join(f"{x.PLAYER_NAME} {x.sit:.0%}" for x in unsure.itertuples())
+        notes[g.GAME_ID, g.TEAM_ID] = text + ("" if d.filed.any() else " (nothing listed yet, used last game)")
+    return notes, filed
 
 
 def predict():
     new = upcoming_games()
     if new.empty:
         return print("No games left to start today.")
-    team, advanced, players = load()
+    team, advanced, players, reports = load()
     latest = team.GAME_DATE.max()
     if (new.GAME_DATE.min() - latest).days > 1:
         print(f"Warning: newest result is {latest:%b %d}. Run src/fetch_data.py if games were played since.")
     path = injuries.download_latest()
     team, advanced = add_unplayed(team, advanced, new)
-    _, games = build(team, advanced, players)
+    reports = pd.concat([reports[reports.GAME_DATE < new.GAME_DATE.min()], tonights_report(path, new)])
+    _, games = build(team, advanced, players, reports)
     games = games[games.game_id.isin(new.GAME_ID)]
-    missing = missing_from_report(team, players, new, injuries.read_report(path))
+    notes, filed = absences(team, players, reports, new)
 
     saved = joblib.load(ROOT / "models/game_ridge.joblib")
-    versions = {"last_game": games, "report": use_report(games, missing)}
+    versions = {"last_game": without_news(games), "report": games}
     out = games[["game_id", "date", "home_team", "away_team"]].copy()
     for name, d in versions.items():
         margin = saved["model"].predict(d[saved["columns"]])
@@ -137,9 +117,9 @@ def predict():
     now = datetime.now(timezone.utc)
     out["tipoff_utc"] = out.game_id.map(new.drop_duplicates("GAME_ID").set_index("GAME_ID").tipoff)
     out["predicted_at_utc"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
-    out["injury_report"], out["trained_through"] = path.stem, saved["trained_through"]
+    out["injury_report"], out["trained_through"] = path.stem, f"{saved['trained_through']} v{saved['version']}"
     for side in ("home", "away"):
-        out[f"{side}_report_in"] = [missing[k] is not None for k in zip(games.game_id, games[f"{side}_id"])]
+        out[f"{side}_report_in"] = [filed[k] for k in zip(games.game_id, games[f"{side}_id"])]
     out = out[pd.to_datetime(out.tipoff_utc, utc=True) > now]
     LOG.parent.mkdir(exist_ok=True)
     out.to_csv(LOG, mode="a", header=not LOG.exists(), index=False, float_format="%.4f")
@@ -151,11 +131,7 @@ def predict():
         print(f"{g.away_team} at {g.home_team}: {pick} by {abs(m):.1f}, {chance:.0%} to win "
               f"(last-game rule: {g.home_team} {g.margin_last_game:+.1f})")
         for t in new[new.GAME_ID == g.game_id].itertuples():
-            info = missing[t.GAME_ID, t.TEAM_ID]
-            text = "nothing listed yet, used last game" if info is None else (
-                "missing " + (", ".join(info["out"]) or "no regulars")
-                + (f"; questionable {', '.join(info['unsure'])}" if info["unsure"] else ""))
-            print(f"    {t.TEAM_ABBREVIATION}: {text}")
+            print(f"    {t.TEAM_ABBREVIATION}: {notes[t.GAME_ID, t.TEAM_ID]}")
     print(f"\nSaved to {LOG.relative_to(ROOT)}")
 
 

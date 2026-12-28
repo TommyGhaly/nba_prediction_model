@@ -45,7 +45,7 @@ def test_changing_results_never_changes_same_day_or_earlier_features(raw, built)
     keep = (raw[2].GAME_DATE < CUTOFF) | (rng.random(len(raw[2])) > .3)
     players = raw[2][keep]
     players = players.assign(WS=win_shares(players, team[team.SEASON >= "1996-97"]))
-    pre2, games2 = ft.build(team, adv, players)
+    pre2, games2 = ft.build(team, adv, players, raw[3])
     pd.testing.assert_frame_equal(pre[pre.date <= CUTOFF], pre2[pre2.date <= CUTOFF])
     a, b = (g[g.date <= CUTOFF].drop(columns=NOT_PREGAME) for g in (games, games2))
     pd.testing.assert_frame_equal(a, b)
@@ -131,7 +131,7 @@ def test_missing_player_features_ignore_tonight_and_later(raw, players):
     gone = late & (np.random.default_rng(0).random(len(players)) < .3)
     changed = players.assign(WS=players.WS.where(~late, players.WS * -5),
                              MIN=players.MIN.where(~late, 48))[~gone]
-    a, b = av.missing_strength(team, players), av.missing_strength(team, changed)
+    a, b = av.missing_strength(team, players, raw[3]), av.missing_strength(team, changed, raw[3])
     dates = a.GAME_ID.map(team.drop_duplicates("GAME_ID").set_index("GAME_ID").GAME_DATE)
     pregame = [c for c in a if not c.startswith("oracle")]
     pd.testing.assert_frame_equal(a.loc[dates <= CUTOFF, pregame], b.loc[dates <= CUTOFF, pregame])
@@ -158,12 +158,12 @@ def test_win_shares_do_not_use_later_seasons(raw, players):
 def test_unplayed_games_get_the_same_features_as_played_ones(raw, built):
     """Predict a past day as if it had not happened. Features must equal the training ones."""
     import tonight
-    team, adv, players = raw
+    team = raw[0]
     today = team[team.GAME_DATE == CUTOFF]
     keys = ["GAME_ID", "GAME_DATE", "SEASON", "SEASON_TYPE", "TEAM_ID", "TEAM_ABBREVIATION", "TEAM_NAME", "MATCHUP"]
-    before = [d[d.GAME_DATE < CUTOFF] for d in raw]
+    before = [d[d.GAME_DATE < CUTOFF] for d in raw[:3]]
     team2, adv2 = tonight.add_unplayed(before[0], before[1], today[keys])
-    _, live = ft.build(team2, adv2, before[2])
+    _, live = ft.build(team2, adv2, before[2], raw[3][raw[3].GAME_DATE <= CUTOFF])
     a, b = (g[g.date == CUTOFF].drop(columns=NOT_PREGAME).reset_index(drop=True) for g in (built[1], live))
     assert len(a) == len(today) / 2 > 5
     pd.testing.assert_frame_equal(a, b)
@@ -174,7 +174,7 @@ def test_injury_names_match_across_sources():
     for report, ours in [("Barnes,Scottie", "Scottie Barnes"), ("PierreJr.,Jaron", "Jaron Pierre Jr."),
                          ("Jokic,Nikola", "Nikola Jokić"), ("Tomlin,Nae'Qwan", "Nae'Qwan Tomlin"),
                          ("PorterJr.,Michael", "Michael Porter Jr."), ("Jackson-Davis,Trayce", "Trayce Jackson-Davis"),
-                         ("LivelyII,Dereck", "Dereck Lively II"), ("Gilgeous-Alexander,Shai", "Shai Gilgeous-Alexander")]:
+                         ("LivelyII,Dereck", "Dereck Lively II"), ("Claxton,Nicolas", "Nic Claxton"), ("Yang,Hansen", "Yang Hansen"), ("Gilgeous-Alexander,Shai", "Shai Gilgeous-Alexander")]:
         assert player_key(report) == player_key(ours), report
 
 
@@ -236,3 +236,24 @@ def test_live_odds_behave():
     assert seconds_left(1, "PT12M00.00S") == 2880 and seconds_left(4, "PT00M30.50S") == 30.5
     assert seconds_left(2, "") == 1440 and seconds_left(5, "PT05M00.00S") == 300
     assert fair_odds(.6) == "-150" and fair_odds(.4) == "+150"
+
+
+def test_injury_report_feature(raw, players):
+    """The report shifts the last-game guess, only where filed, using earlier seasons' rates."""
+    import availability as av
+    team, reports = raw[0], raw[3]
+    m = av.missing_strength(team, players, reports)
+    dates = m.GAME_ID.map(team.drop_duplicates("GAME_ID").set_index("GAME_ID").GAME_DATE)
+    assert (m.loc[dates < "2018-12-17", ["news_win_shares", "news_minutes"]] == 0).all().all()
+    late = m[dates >= "2019-10-01"]
+    expected, truth = late.lagged_win_shares + late.news_win_shares, late.oracle_win_shares
+    assert expected.corr(truth) > late.lagged_win_shares.corr(truth) + .03
+    # Changing who sat out in a season must not change that season's own rates.
+    _, r = av.list_rosters(team, players)
+    r = av.add_report_status(r, reports)
+    r = r[r.filed]
+    flipped = r.assign(oracle_out=r.oracle_out ^ (r.SEASON == "2023-24"))
+    a, b = av.chance_of_sitting(r), av.chance_of_sitting(flipped)
+    assert np.allclose(a[r.SEASON <= "2023-24"], b[r.SEASON <= "2023-24"])
+    assert not np.allclose(a[r.SEASON == "2024-25"], b[r.SEASON == "2024-25"])
+    assert a.between(0, 1).all()
