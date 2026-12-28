@@ -153,3 +153,61 @@ def test_win_shares_do_not_use_later_seasons(raw, players):
     early = players[players.SEASON <= "2005-06"]
     team = raw[0][raw[0].SEASON.between("1996-97", "2005-06")]
     np.testing.assert_allclose(win_shares(early, team), early.WS)
+
+
+def test_unplayed_games_get_the_same_features_as_played_ones(raw, built):
+    """Predict a past day as if it had not happened. Features must equal the training ones."""
+    import tonight
+    team, adv, players = raw
+    today = team[team.GAME_DATE == CUTOFF]
+    keys = ["GAME_ID", "GAME_DATE", "SEASON", "SEASON_TYPE", "TEAM_ID", "TEAM_ABBREVIATION", "TEAM_NAME", "MATCHUP"]
+    before = [d[d.GAME_DATE < CUTOFF] for d in raw]
+    team2, adv2 = tonight.add_unplayed(before[0], before[1], today[keys])
+    _, live = ft.build(team2, adv2, before[2])
+    a, b = (g[g.date == CUTOFF].drop(columns=NOT_PREGAME).reset_index(drop=True) for g in (built[1], live))
+    assert len(a) == len(today) / 2 > 5
+    pd.testing.assert_frame_equal(a, b)
+
+
+def test_injury_names_match_across_sources():
+    from injuries import player_key
+    for report, ours in [("Barnes,Scottie", "Scottie Barnes"), ("PierreJr.,Jaron", "Jaron Pierre Jr."),
+                         ("Jokic,Nikola", "Nikola Jokić"), ("Tomlin,Nae'Qwan", "Nae'Qwan Tomlin"),
+                         ("PorterJr.,Michael", "Michael Porter Jr."), ("Jackson-Davis,Trayce", "Trayce Jackson-Davis"),
+                         ("LivelyII,Dereck", "Dereck Lively II"), ("Gilgeous-Alexander,Shai", "Shai Gilgeous-Alexander")]:
+        assert player_key(report) == player_key(ours), report
+
+
+def test_injury_report_layout():
+    from injuries import parse_pages
+    x = [23, 120, 200, 264, 425, 586, 666]
+    def line(top, *cells):
+        return [{"text": c, "x0": x[i], "top": top} for i, c in cells]
+    head = ["GameDate", "GameTime", "Matchup", "Team", "PlayerName", "CurrentStatus", "Reason"]
+    one = line(108, *enumerate(head)) + line(129, (0, "12/28/2026"), (1, "07:30(ET)"), (2, "NOP@TOR"),
+        (3, "TorontoRaptors"), (4, "Barnes,Scottie"), (5, "Out"), (6, "Knee")) + line(140, (6, "Strain"))
+    two = line(60, (4, "Battle,Jamison"), (5, "Questionable")) + line(80, (2, "GSW@PHX"),
+        (3, "GoldenStateWarriors"), (6, "NOTYETSUBMITTED"))
+    players, pending = parse_pages([one, two])
+    assert players[["team", "player", "status"]].values.tolist() == [
+        ["TorontoRaptors", "Barnes,Scottie", "Out"], ["TorontoRaptors", "Battle,Jamison", "Questionable"]]
+    assert pending.team.tolist() == ["GoldenStateWarriors"]
+    with pytest.raises(ValueError, match="layout"):
+        parse_pages([two])
+
+
+def test_scoring_uses_the_last_prediction_for_each_game(raw, tmp_path, monkeypatch, capsys):
+    import tonight
+    home = raw[0][(raw[0].GAME_DATE == CUTOFF) & raw[0].MATCHUP.str.contains("vs.", regex=False)]
+    def log(margin, win, when):
+        return pd.DataFrame({"game_id": home.GAME_ID, "home_team": home.TEAM_ABBREVIATION, "predicted_at_utc": when,
+                             **{f"margin_{n}": margin for n in ("report", "last_game")},
+                             **{f"home_win_{n}": win for n in ("report", "last_game")}})
+    wrong = log(-home.PLUS_MINUS, (home.PLUS_MINUS < 0) * .8 + .1, "2024-01-15T15:00:00Z")
+    right = log(home.PLUS_MINUS, (home.PLUS_MINUS > 0) * .8 + .1, "2024-01-15T22:00:00Z")
+    path = tmp_path / "log.csv"
+    pd.concat([right, wrong]).to_csv(path, index=False)
+    monkeypatch.setattr(tonight, "LOG", path)
+    tonight.score()
+    table = pd.read_csv(__import__("io").StringIO(capsys.readouterr().out), sep=r"\s+")
+    assert (table.games == len(home)).all() and (table.accuracy == 1).all() and (table.margin_mae == 0).all()

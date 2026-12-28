@@ -4,3 +4,4 @@ pyarrow
 matplotlib
 pytest
 scikit-learn
+pdfplumber
