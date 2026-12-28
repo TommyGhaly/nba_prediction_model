@@ -490,3 +490,47 @@ def test_chart_ticks_match_the_live_odds(one_game):
     before = {t: list(v) for t, v in ticks.items()}
     live.add_ticks(Context, game, 3.0, events, starters(events))
     assert ticks == before
+
+
+def test_public_feed_is_read_only_and_leaves_out_private_parts(monkeypatch):
+    import json as js
+    import time
+    from http.client import HTTPConnection
+    import share
+
+    class Board:
+        stage, context, calls = None, object(), 0
+        def state(self):
+            Board.calls += 1
+            return {"games": [{"id": "1"}], "day": "Monday", "error": "secret path", "record": "x", "auto": True,
+                    "live_error": "y", "stage": None, "changes": []}
+
+    monkeypatch.setattr(share, "PORT", 0)
+    feed = share.Feed(Board())
+    feed.start(tunnel=False)
+    port = feed.server.server_address[1]
+
+    def ask(method, path):
+        c = HTTPConnection("127.0.0.1", port, timeout=5)
+        c.request(method, path)
+        a = c.getresponse()
+        return a.status, a.read(), dict(a.getheaders())
+    try:
+        for _ in range(40):
+            if feed.body:
+                break
+            time.sleep(.1)
+        status, body, headers = ask("GET", "/state.json?t=1")
+        assert status == 200 and js.loads(body) == {"games": [{"id": "1"}], "day": "Monday", "key": feed.key}
+        assert headers["Access-Control-Allow-Origin"] == "https://tommyghaly.github.io"
+        for path in ("/", "/api/state", "/api/check", "/../src/share.py", "/state.json/../x", "/live.json"):
+            assert ask("GET", path)[0] == 404, path
+        assert ask("POST", "/state.json")[0] == 501 and ask("POST", "/api/check")[0] == 501
+        before = Board.calls
+        for _ in range(50):
+            assert ask("GET", "/state.json")[0] == 200
+        assert Board.calls - before <= 1  # many visitors, one shared copy
+    finally:
+        feed.closed = True
+        feed.server.shutdown()
+        feed.server.server_close()

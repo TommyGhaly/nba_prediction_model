@@ -111,6 +111,7 @@ const gameTime = t => { const [q, left] = quarterAt(t), c = Math.floor(left); re
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 // The public demo (build_demo.py) is this page with saved data and no program behind it.
 const demo = window.DEMO ?? null;
+let feed = null;  // the live feed from my computer, when the public page has found it
 let replay = null, state = null, chosen = null, last = "", received = 0;
 const view = {side: "home", span: "game", team: "away"};
 
@@ -217,7 +218,7 @@ function livePanel(g) {
   return h("section", {class: "panel", id: "live"},
     h("div", {class: "head"},
       h("div", {}, h("div", {class: "small"}, replay ? h("b", {}, "Replay, ") : g.phase === "live" ? h("span", {class: "on-air"}, h("i", {class: "dot"}), "Live, ") : "", `${g.phase === "live" ? "c" : "C"}hance of the ${g[side + "_name"] || g[side]} winning`), price(g)),
-      h("div", {class: "tools"}, demo ? h("button", {id: "play", onclick: () => replay ? stop() : play(state.games.find(x => x.id === chosen))}, replay ? "Stop" : "▶ Play the game") : "",
+      h("div", {class: "tools"}, demo && g.label ? h("button", {id: "play", onclick: () => replay ? stop() : play(state.games.find(x => x.id === chosen))}, replay ? "Stop" : "▶ Play the game") : "",
         seg("Team", "side", [["away", g.away], ["home", g.home]], side, k => view.side = k),
         seg("Time range", "span", [["last", "5 min"], ["quarter", "Quarter"], ["game", "Game"]], view.span, k => view.span = k))),
     svg, facts(g),
@@ -235,7 +236,7 @@ function play(full) {
   }, pace)};
   ticker.leave(); ticker.glide = calm.matches ? 0 : pace; view.span = "game"; draw();
 }
-function stop() { if (!replay) return; clearInterval(replay.timer); replay = null; ticker.glide = 800; ticker.id = null; draw(); }
+function stop() { if (!replay) return; if (demo && !feed) state = demo; clearInterval(replay.timer); replay = null; ticker.glide = 800; ticker.id = null; draw(); }
 
 function swings(g) {
   const pts = series(g, view.side), list = pts.slice(1).map((d, i) => ({...d, by: d.p - pts[i].p})).filter(d => d.text && d.text !== "Final" && Math.abs(d.by) >= .02).sort((a, b) => Math.abs(b.by) - Math.abs(a.by)).slice(0, 6);
@@ -298,22 +299,22 @@ function card(g) {
     spark.append(s("line", {x1: 0, x2: W, y1: y(pts[0].p), y2: y(pts[0].p), stroke: "var(--soft)", "stroke-dasharray": "3 3", opacity: .7}), s("polyline", {points: pts.map(d => `${(d.t / end * W).toFixed(1)},${y(d.p).toFixed(1)}`).join(" "), fill: "none", stroke: `var(--${tone})`, "stroke-width": 2, "stroke-linejoin": "round"})); });
   const line = side => [h("i", {class: "key " + side, style: "margin:0"}), h("b", {}, g[side]), h("span", {}, g.phase === "before" ? "" : String(g[side + "_score"])), h("b", {}, p === null || p === undefined ? "" : pct(side === "home" ? p : 1 - p))];
   return h("button", {class: "game", id: "game-" + g.id, "aria-pressed": String(g.id === chosen), onclick: () => { chosen = g.id; ticker.leave(); replay ? stop() : draw(); }},
-    h("div", {class: "when"}, g.phase === "live" ? h("span", {class: "on-air"}, h("i", {class: "dot"}), g.status) : h("span", {}, demo ? g.label : g.phase === "before" ? tipoff(g) : g.status),
+    h("div", {class: "when"}, g.phase === "live" ? h("span", {class: "on-air"}, h("i", {class: "dot"}), g.status) : h("span", {}, g.label ? g.label : g.phase === "before" ? tipoff(g) : g.status),
       g.phase === "live" && g.pregame ? h("span", {}, `${g.home} `, move(g.home_win - g.pregame.home_win)) : ""),
     h("div", {class: "row"}, ...line("away"), ...line("home")), g.ticks.length > 1 ? spark : "");
 }
 
 function draw() {
   const d = state, focus = document.activeElement?.id;
-  if (!d.games.some(g => g.id === chosen)) chosen = (demo && d.games[0] || d.games.find(g => g.phase === "live") || d.games.find(g => g.phase === "before") || d.games[0])?.id ?? null;
+  if (!d.games.some(g => g.id === chosen)) chosen = (demo && !feed && d.games[0] || d.games.find(g => g.phase === "live") || d.games.find(g => g.phase === "before") || d.games[0])?.id ?? null;
   if (!demo) { $("check").disabled = !!d.stage; $("check").textContent = d.stage ? "Checking…" : "Check injury report"; $("auto").checked = d.auto; }
-  $("status").textContent = demo ? demo.status : d.stage ? d.stage + "…" : [d.day, d.report && `injury report from ${d.report} ET`, d.checked && `checked ${d.checked}`].filter(Boolean).join(", ");
+  $("status").textContent = demo && !feed ? demo.status : d.stage ? d.stage + "…" : [feed && "Live from my computer", d.day, d.report && `injury report from ${d.report} ET`, d.checked && `checked ${d.checked}`].filter(Boolean).join(", ");
   $("alerts").replaceChildren(...[d.error, d.live_error].filter(Boolean).map(t => h("p", {class: "alert"}, t)));
   $("games").replaceChildren(...d.games.length ? d.games.map(card) : [h("p", {class: "soft"}, d.stage ? "Loading tonight's games. The first load takes about half a minute." : "No games today.")]);
   fit();
   const real = d.games.find(x => x.id === chosen), g = replay?.g ?? real, at = document.querySelector(".scroll")?.scrollLeft || 0;
   $("detail").replaceChildren(...g ? [h("div", {class: "head"}, h("h2", {}, `${g.away_name || g.away} at ${g.home_name || g.home}`),
-      h("span", {class: "soft", id: "score"}, demo && !replay ? g.about : g.phase === "before" ? `Tip-off ${tipoff(g)}, live chart starts then` : scoreline(g))),
+      h("span", {class: "soft", id: "score"}, g.about && !replay ? g.about : g.phase === "before" ? `Tip-off ${tipoff(g)}, live chart starts then` : scoreline(g))),
     ...g.ticks.length ? [livePanel(g)] : [],
     ...replay ? [] : [...g.ticks.length ? [h("div", {class: "two"}, swings(g), teamStats(g))] : [], h("div", {class: "two"}, pregame(g), demo && !g.pregame?.home_note ? "" : availability(g)), players(g)].filter(Boolean)] : []);
   const scroll = document.querySelector(".scroll"); if (scroll) scroll.scrollLeft = at;
@@ -336,6 +337,30 @@ async function load() {
     if (text !== last) { last = text; const was = state?.live_at; state = JSON.parse(text); if (state.live_at !== was) received = Date.now(); draw(); }
   } catch (e) { if (e instanceof TypeError && state && !String(e).includes("fetch")) throw e; $("alerts").replaceChildren(h("p", {class: "alert"}, "The dashboard program is not running. Start src/dashboard.py again.")); last = ""; }
 }
+// Public page: use the live feed while my computer shares one, and the saved demo otherwise.
+async function find() {
+  if (feed || document.hidden) return;
+  try {
+    const where = await (await fetch(`${demo.live}?t=${Math.floor(Date.now() / 60000)}`, {cache: "no-store"})).json();
+    if (!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(where.url ?? "") || new Date(where.until) < new Date()) return;
+    const next = {url: where.url + "/state.json", key: where.key, misses: 0};
+    if (await follow(next)) { next.timer = setInterval(() => document.hidden || follow(next), 5000); }
+  } catch { /* no feed right now: stay with the demo */ }
+}
+async function follow(f) {
+  try {
+    const r = await fetch(f.url, {signal: AbortSignal.timeout(8000)}), d = await r.json();
+    if (!r.ok || d.key !== f.key || !Array.isArray(d.games) || !d.games.length) throw 0;
+    f.misses = 0; if (replay && feed) return true;
+    if (!feed) { if (replay) return false; chosen = null; }
+    feed = f; if (state.live_at !== d.live_at) received = Date.now();
+    const text = JSON.stringify(d); if (text === f.last) return true;  // nothing new: leave the page alone
+    f.last = text; d.games.push(demo.games[0]); state = d; draw(); return true;
+  } catch {
+    if (feed === f && ++f.misses >= 4) { clearInterval(f.timer); feed = null; chosen = null; if (!replay) { state = demo; draw(); } }
+    return false;
+  }
+}
 const post = path => fetch(path, {method: "POST", headers: {"X-Dashboard": "1"}}).then(load).catch(load);
 $("check").onclick = () => { $("check").disabled = true; post("/api/check"); };
 $("auto").onchange = e => post("/api/auto/" + (e.target.checked ? "on" : "off"));
@@ -343,7 +368,7 @@ addEventListener("resize", () => { fit(); if (ticker.svg?.isConnected) ticker.pa
 if (demo) {
   document.querySelector(".controls").replaceChildren(h("a", {class: "code", href: demo.repo}, "See the code"));
   $("changes").closest(".two").replaceChildren(...["results", "about"].map(id => $(id + "-demo").content.cloneNode(true)));
-  $("changes")?.remove(); state = demo; draw();
+  state = demo; draw(); find(); setInterval(find, 60000); setInterval(age, 1000);
 } else { load(); setInterval(load, 2000); setInterval(age, 1000); }
 }
 </script>

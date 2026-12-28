@@ -1,6 +1,7 @@
 """A page on your own computer with all three models: pregame picks, live odds and player projections.
 
-Usage: python src/dashboard.py   then open http://127.0.0.1:8765
+Usage: python src/dashboard.py            then open http://127.0.0.1:8765
+       python src/dashboard.py --share    also feed the public page, read-only (see share.py)
 
 It replaces tonight.py --watch: it loads new results, scores old predictions, checks the injury
 report on demand or every five minutes, and logs predictions the same way. Live scores are read
@@ -9,6 +10,7 @@ only while the page is open, every 15 seconds or slower.
 import argparse
 import json
 import math
+import signal
 import threading
 import time
 import traceback
@@ -278,7 +280,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-def serve(board, port):
+def serve(board, port, share=False):
     Handler.board, Handler.hosts = board, (f"127.0.0.1:{port}", f"localhost:{port}")
     try:
         server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
@@ -286,13 +288,24 @@ def serve(board, port):
         raise SystemExit(f"Port {port} is in use. If the dashboard is already running, open http://127.0.0.1:{port}")
     print(f"Dashboard: http://127.0.0.1:{port}   (Ctrl+C to stop)", flush=True)
     board.start()
+    signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))  # stop cleanly
+    feed = None
+    if share:
+        from share import Feed
+        feed = Feed(board)
+        feed.start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nStopped.")
+    finally:
+        if feed:
+            feed.close()
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--port", type=int, default=8765)
-    serve(Dashboard(), parser.parse_args().port)
+    parser.add_argument("--share", action="store_true", help="feed the public page while this runs")
+    args = parser.parse_args()
+    serve(Dashboard(), args.port, args.share)

@@ -73,7 +73,7 @@ def todays_picks():
 
 def main():
     picks = todays_picks()
-    data = dashboard.clean({"games": [finals(), *picks], "stage": None, "repo": REPO,
+    data = dashboard.clean({"games": [finals(), *picks], "stage": None, "repo": REPO, "live": "https://raw.githubusercontent.com/TommyGhaly/nba_prediction_model/live/live.json",
                             "status": "Demo with saved data: one replayed game and picks made before tip-off"})
     text = json.dumps(data, allow_nan=False).replace("<", "\\u003c")
     head = f"""<title>{TITLE}</title>
@@ -91,7 +91,7 @@ def main():
 <tr><td>Points, average miss</td><td>4.68</td><td><b>4.43</b></td></tr></tbody></table>
 <p class="small soft">Lower is better, except for games picked correctly.</p></section></template>
 <template id="about-demo"><section class="panel"><h3>About this page</h3>
-<p>This is a demo of a dashboard that runs on my computer during games. There it checks the NBA injury report every five minutes and updates the odds after every basket.</p>
+<p>When my computer is running the dashboard, this page is live: the odds move after every basket and the injury report is checked every five minutes. Otherwise it shows a replay and saved picks.</p>
 <p>The replay uses models trained only on earlier seasons. The odds are the model's own, not a sportsbook's.</p>
 <p><a href="{REPO}">Code, method and full results on GitHub</a></p>
 <p class="small soft">Not affiliated with the NBA.</p></section></template>

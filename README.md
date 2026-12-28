@@ -8,7 +8,7 @@ they had never seen.
 
 *The live model replayed on Game 4 of the 2026 NBA Finals, a season it never trained on.*
 
-**[Try the demo](https://tommyghaly.github.io/nba_prediction_model/):** play the comeback and explore the dashboard in your browser.
+**[Open the dashboard](https://tommyghaly.github.io/nba_prediction_model/):** live while my computer is running it, and otherwise a playable replay of this comeback.
 
 ## Results
 
@@ -126,7 +126,7 @@ Then, on a game day:
 
 | Command | What it does |
 |---|---|
-| `.venv/bin/python src/dashboard.py` | Opens a page at http://127.0.0.1:8765 with all three models. It checks the injury report on demand or every 5 minutes, and replaces the next three commands |
+| `.venv/bin/python src/dashboard.py` | Opens a page at http://127.0.0.1:8765 with all three models. It checks the injury report on demand or every 5 minutes, and replaces the next three commands. Add `--share` to feed the public page, read-only (needs `cloudflared` and `gh`; set your own repository in `src/share.py`) |
 | `.venv/bin/python src/tonight.py --watch` | Loads new results, scores old predictions, and updates tonight's picks as injury reports change |
 | `.venv/bin/python src/player_tonight.py` | Projects tonight's players. Add team codes, such as `BOS CLE`, to show only those |
 | `.venv/bin/python src/live.py --watch 30` | Live win odds, refreshed every 30 seconds |
@@ -153,7 +153,7 @@ Then, on a game day:
 | `src/game_model.py`, `src/evaluation.py`, `src/final_test.py` | Game model and testing |
 | `src/player_features.py`, `src/player_model.py`, `src/final_test_players.py` | Player models |
 | `src/tonight.py`, `src/player_tonight.py`, `src/live.py`, `src/score.py`, `src/dashboard.py` | Daily use |
-| `src/build_demo.py`, `docs/` | Public demo page |
+| `src/build_demo.py`, `src/share.py`, `docs/` | Public page and its live feed |
 | `src/game_state.py`, `src/live_features.py`, `src/live_model.py`, `src/final_test_live.py` | Live model |
 | `src/visualize.py`, `src/check_data.py` | Charts and data checks |
 
