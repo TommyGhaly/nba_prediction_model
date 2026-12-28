@@ -89,7 +89,7 @@ class Context:
 
 
 def trained_odds(context, g, margin, left, events=None, lineup=None):
-    """(chance the home team wins, notes about players) from the trained model."""
+    """(chance the home team wins, the rebuilt game) from the trained model."""
     from live_features import current
     from live_model import chance
     if events is None:
@@ -101,7 +101,7 @@ def trained_odds(context, g, margin, left, events=None, lineup=None):
     p = float(chance(context.model, pd.DataFrame([{**row, "pregame": margin}]))[0])
     if not 0 <= p <= 1:
         raise ValueError("no usable probability")
-    return p, player_notes(context, state)
+    return p, state
 
 
 def player_notes(context, state):
@@ -127,44 +127,65 @@ def player_notes(context, state):
     return "; ".join(parts)
 
 
-def show(context):
-    """Print the current odds and return True once every game is over."""
-    pregame = pregame_predictions()  # read every time, so tonight.py --watch updates show up
-    games = scoreboard.ScoreBoard(timeout=20).get_dict()["scoreboard"]["games"]
-    print(f"\n{datetime.now():%-I:%M:%S %p}")
-    rows = []
-    for g in games:
+def read_games(context):
+    """Every game today with its current odds. Also logs the odds of games in progress."""
+    pregame = pregame_predictions()  # read every time, so new injury reports show up
+    rows, log = [], []
+    for g in scoreboard.ScoreBoard(timeout=20).get_dict()["scoreboard"]["games"]:
         home, away = g["homeTeam"], g["awayTeam"]
-        name = f"{away['teamTricode']} at {home['teamTricode']}"
-        status = g["gameStatusText"].strip()
-        margin = pregame.get(g["gameId"])
-        note = "" if margin is not None else "  (no pregame prediction: assuming even teams)"
-        if g["gameStatus"] == 3:
-            print(f"  {name:11s} final {away['score']}-{home['score']}")
+        margin, started = pregame.get(g["gameId"]), g["gameStatus"] == 2
+        d = {"id": g["gameId"], "phase": {1: "before", 2: "live", 3: "final"}[g["gameStatus"]],
+             "status": g["gameStatusText"].strip(), "tipoff": g["gameTimeUTC"],
+             "home": home["teamTricode"], "away": away["teamTricode"],
+             "home_name": f"{home.get('teamCity', '')} {home.get('teamName', '')}".strip(),
+             "away_name": f"{away.get('teamCity', '')} {away.get('teamName', '')}".strip(),
+             "home_score": home["score"], "away_score": away["score"], "margin": margin,
+             "home_win": None, "how": None, "problem": None, "notes": "", "box": {}}
+        rows.append(d)
+        if d["phase"] == "final":
             continue
-        started = g["gameStatus"] == 2
         left = seconds_left(g["period"], g["gameClock"]) if started else GAME_SECONDS
         lead = home["score"] - away["score"] if started else 0
-        p, how, notes = float(live_win_probability(lead, left, margin or 0, context.spread)), "simple", ""
+        d["home_win"] = float(live_win_probability(lead, left, margin or 0, context.spread))
+        d["how"] = "simple" if started else "pregame"
         if started and context.model and g["period"] <= 4 and left > 0:
             try:
-                p, notes = trained_odds(context, g, margin or 0, left)
-                how = "trained"
+                d["home_win"], state = trained_odds(context, g, margin or 0, left)
+                d["how"], d["notes"] = "trained", player_notes(context, state)
+                d["box"] = {int(p): {"min": round(state.seconds[p] / 60), "fouls": state.stats[p]["PF"],
+                                     "pts": state.stats[p]["PTS"], "ast": state.stats[p]["AST"],
+                                     "reb": state.stats[p]["OREB"] + state.stats[p]["DREB"]}
+                            for p in list(state.team_of)}
             except Exception as e:
-                note += f"  (simple formula: {type(e).__name__})"
-        score = f"{away['score']}-{home['score']}, {status}" if started else status
-        print(f"  {name:11s} {score:22s} {home['teamTricode']} {p:4.0%} ({fair_odds(p)})   "
-              f"{away['teamTricode']} {1 - p:4.0%} ({fair_odds(1 - p)}){note}")
-        if notes:
-            print(f"              {notes}")
+                d["problem"] = type(e).__name__
         if started:
-            rows.append({"seen_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                         "game_id": g["gameId"], "period": g["period"], "seconds_left": left,
-                         "lead": lead, "pregame_margin": margin, "home_win": round(p, 4), "model": how})
-    if rows:
+            log.append({"seen_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                        "game_id": g["gameId"], "period": g["period"], "seconds_left": left, "lead": lead,
+                        "pregame_margin": margin, "home_win": round(d["home_win"], 4), "model": d["how"]})
+    if log:
         path = ROOT / "data/live_log.csv"
-        pd.DataFrame(rows).to_csv(path, mode="a", header=not path.exists(), index=False)
-    return all(g["gameStatus"] == 3 for g in games)
+        pd.DataFrame(log).to_csv(path, mode="a", header=not path.exists(), index=False)
+    return rows
+
+
+def show(context):
+    """Print the current odds and return True once every game is over."""
+    games = read_games(context)
+    print(f"\n{datetime.now():%-I:%M:%S %p}")
+    for d in games:
+        name = f"{d['away']} at {d['home']}"
+        if d["phase"] == "final":
+            print(f"  {name:11s} final {d['away_score']}-{d['home_score']}")
+            continue
+        p = d["home_win"]
+        score = f"{d['away_score']}-{d['home_score']}, {d['status']}" if d["phase"] == "live" else d["status"]
+        note = "" if d["margin"] is not None else "  (no pregame prediction: assuming even teams)"
+        note += f"  (simple formula: {d['problem']})" if d["problem"] else ""
+        print(f"  {name:11s} {score:22s} {d['home']} {p:4.0%} ({fair_odds(p)})   "
+              f"{d['away']} {1 - p:4.0%} ({fair_odds(1 - p)}){note}")
+        if d["notes"]:
+            print(f"              {d['notes']}")
+    return all(d["phase"] == "final" for d in games)
 
 
 def replay(seasons, count):

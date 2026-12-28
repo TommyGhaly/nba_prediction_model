@@ -120,6 +120,7 @@ Then, on a game day:
 
 | Command | What it does |
 |---|---|
+| `.venv/bin/python src/dashboard.py` | Opens a page at http://127.0.0.1:8765 with all three models. It checks the injury report on demand or every 5 minutes, and replaces the next three commands |
 | `.venv/bin/python src/tonight.py --watch` | Loads new results, scores old predictions, and updates tonight's picks as injury reports change |
 | `.venv/bin/python src/player_tonight.py` | Projects tonight's players. Add team codes, such as `BOS CLE`, to show only those |
 | `.venv/bin/python src/live.py --watch 30` | Live win odds, refreshed every 30 seconds |
@@ -145,7 +146,7 @@ Then, on a game day:
 | `src/features.py`, `src/availability.py`, `src/win_shares.py`, `src/injuries.py` | Pregame features |
 | `src/game_model.py`, `src/evaluation.py`, `src/final_test.py` | Game model and testing |
 | `src/player_features.py`, `src/player_model.py`, `src/final_test_players.py` | Player models |
-| `src/tonight.py`, `src/player_tonight.py`, `src/live.py`, `src/score.py` | Daily use |
+| `src/tonight.py`, `src/player_tonight.py`, `src/live.py`, `src/score.py`, `src/dashboard.py` | Daily use |
 | `src/game_state.py`, `src/live_features.py`, `src/live_model.py`, `src/final_test_live.py` | Live model |
 | `src/visualize.py`, `src/check_data.py` | Charts and data checks |
 

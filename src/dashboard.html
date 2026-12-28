@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NBA predictions</title>
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#171413);--panel:light-dark(#faf6f3,#221d1b);--ink:light-dark(#1c1614,#f3ece8);
+  --soft:light-dark(#6a5d57,#b0a29b);--line:light-dark(#e6dcd6,#3a322e);--band:light-dark(#b8431a,#7d2d12);
+  --home:light-dark(#257de0,#338ced);--away:light-dark(#f47230,#e76624);--warn:light-dark(#8a4b00,#ffc163)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Avenir Next","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--band);color:#fff;padding:22px max(4vw,16px) 20px}
+.wrap{max-width:1240px;margin:auto}
+.top{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;justify-content:space-between}
+h1{font-size:34px;line-height:1.05;margin:0;font-weight:700}
+h2{font-size:22px;line-height:1.2;margin:0 0 4px}h3{font-size:17px;margin:0 0 10px}h4{font-size:15px;margin:14px 0 4px}
+.day{margin:4px 0 0;opacity:.92}
+.controls{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center}
+button{font:inherit;cursor:pointer;min-height:44px}
+#check{background:#fff;color:#7d2d12;border:0;border-radius:8px;padding:0 20px;font-weight:700}
+#check:disabled{opacity:.75;cursor:default}
+.switch{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
+.switch input{appearance:none;width:46px;height:26px;border-radius:13px;background:#ffffff55;position:relative;margin:0;cursor:pointer;transition:background .15s}
+.switch input::after{content:"";position:absolute;width:20px;height:20px;border-radius:50%;background:#fff;top:3px;left:3px;transition:left .15s}
+.switch input:checked{background:#fff}.switch input:checked::after{left:23px;background:#7d2d12}
+:focus-visible{outline:3px solid var(--home);outline-offset:2px}header :focus-visible{outline-color:#fff}
+#status{margin:14px 0 0;font-size:15px}
+main{padding:22px max(4vw,16px) 48px}
+.alert{border:1px solid var(--line);background:var(--panel);color:var(--warn);border-radius:8px;padding:10px 14px;margin:0 0 16px}
+#games{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px;margin-bottom:26px}
+.game{text-align:left;background:var(--panel);color:inherit;border:2px solid transparent;border-radius:10px;padding:12px 14px}
+.game[aria-pressed=true]{border-color:var(--ink)}
+.game .when{font-size:14px;color:var(--soft);display:flex;justify-content:space-between;gap:8px}
+.game .on{color:var(--ink);font-weight:700}
+.row{display:grid;grid-template-columns:auto 1fr auto auto;gap:4px 10px;align-items:baseline;font-variant-numeric:tabular-nums}
+.row b{font-size:18px}.row .pct{font-weight:700;min-width:3.2em;text-align:right}
+.key{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px}
+.home{background:var(--home)}.away{background:var(--away)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px;margin:14px 0}
+section.panel{background:var(--panel);border-radius:12px;padding:18px}
+.split{display:flex;gap:2px;height:28px;margin:4px 0 6px}.split i{display:block;border-radius:4px}
+.ends{display:flex;justify-content:space-between;gap:12px}.ends b{font-size:28px;line-height:1.1;display:block}
+.ends div:last-child{text-align:right}.soft{color:var(--soft)}.small{font-size:14px}p{margin:6px 0}
+svg{display:block;width:100%;height:190px;margin-top:10px}svg text{fill:var(--soft);font-size:13px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:15px}
+th,td{padding:7px 6px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-weight:600;color:var(--soft);font-size:14px}th:first-child,td:first-child{text-align:left;white-space:normal}
+td small{color:var(--soft);font-size:13px}tr.flag td:first-child small{color:var(--warn)}
+ul{list-style:none;margin:0;padding:0}li{padding:8px 0;border-bottom:1px solid var(--line)}li:last-child{border:0}
+pre{margin:0;font:13px/1.5 ui-monospace,Menlo,monospace;overflow-x:auto}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);padding:5px 9px;border-radius:6px;font-size:14px;display:none}
+@media(max-width:600px){h1{font-size:28px}table{font-size:14px}th,td{padding:7px 4px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="top">
+    <div><h1>NBA predictions</h1><p class="day" id="day">Loading</p></div>
+    <div class="controls">
+      <label class="switch"><input type="checkbox" id="auto" role="switch"> Check every 5 minutes</label>
+      <button id="check">Check injury report</button>
+    </div>
+  </div>
+  <p id="status" role="status"></p>
+</div></header>
+<main><div class="wrap">
+  <div id="alerts"></div>
+  <div id="games"></div>
+  <div id="detail"></div>
+  <div class="two">
+    <section class="panel"><h3>What the injury reports changed</h3><div id="changes"></div></section>
+    <section class="panel"><h3>How past predictions did</h3><pre id="record" tabindex="0"></pre></section>
+  </div>
+</div></main>
+<div id="tip"></div>
+<script>
+{
+const $ = id => document.getElementById(id);
+// Every value from the server goes in as text, never as markup.
+const h = (tag, props = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) k === "style" ? e.style.cssText = v : k.startsWith("on") ? e[k] = v : e.setAttribute(k, v);
+  e.append(...kids.flat().filter(x => x !== null && x !== undefined && x !== false)); return e;
+};
+const s = (tag, props, text) => {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(props)) e.setAttribute(k, v);
+  if (text !== undefined) e.textContent = text; return e;
+};
+const pct = p => p === null || p === undefined ? "–" : p > .99 && p < 1 ? ">99%" : p < .01 && p > 0 ? "<1%" : Math.round(p * 100) + "%";
+const odds = p => { p = Math.min(Math.max(p, .001), .999); return p >= .5 ? "−" + Math.round(100 * p / (1 - p)) : "+" + Math.round(100 * (1 - p) / p); };
+const tipoff = g => new Date(g.tipoff).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+let state = null, chosen = null, last = "";
+
+const bar = (g, p) => h("div", {},
+  h("div", {class: "ends"},
+    h("div", {}, h("b", {}, pct(1 - p)), h("span", {}, h("i", {class: "key away"}), `${g.away} ${odds(1 - p)}`)),
+    h("div", {}, h("b", {}, pct(p)), h("span", {}, h("i", {class: "key home"}), `${g.home} ${odds(p)}`))),
+  h("div", {class: "split", role: "img", "aria-label": `${g.away} ${pct(1 - p)}, ${g.home} ${pct(p)}`},
+    h("i", {class: "away", style: `width:${(1 - p) * 100}%`}), h("i", {class: "home", style: `width:${p * 100}%`})));
+
+function card(g) {
+  const now = g.phase === "live" ? g.home_win : g.phase === "before" ? g.pregame?.home_win : null;
+  const line = side => {
+    const p = side === "home" ? now : now === null || now === undefined ? null : 1 - now;
+    return [h("i", {class: "key " + side}), h("b", {}, g[side]), h("span", {class: "pct"}, g.phase === "before" ? "" : String(g[side + "_score"])),
+            h("span", {class: "pct"}, g.phase === "final" ? "" : pct(p))];
+  };
+  return h("button", {class: "game", id: "game-" + g.id, "aria-pressed": String(g.id === chosen), onclick: () => { chosen = g.id; draw(); }},
+    h("div", {class: "when"}, h("span", {class: g.phase === "live" ? "on" : ""}, g.phase === "before" ? tipoff(g) : g.status),
+      h("span", {}, g.phase === "live" ? "live odds" : g.phase === "before" ? "pregame pick" : "")),
+    h("div", {class: "row"}, ...line("away"), ...line("home")));
+}
+
+function pregame(g) {
+  const p = g.pregame, box = h("section", {class: "panel"}, h("h3", {}, "Before the game"));
+  if (!p) { box.append(h("p", {class: "soft"}, "No prediction was saved before tip-off.")); return box; }
+  const fav = p.margin >= 0 ? g.home : g.away;
+  box.append(bar(g, p.home_win), h("p", {}, `${fav} by ${Math.abs(p.margin).toFixed(1)} points`));
+  for (const side of ["away", "home"]) if (p[side + "_note"]) {
+    const text = p[side + "_note"].replace(" (nothing listed yet, used last game)", "");
+    box.append(h("h4", {}, g[side + "_name"] || g[side]), h("p", {class: "small"}, text[0].toUpperCase() + text.slice(1)),
+      p.filed[side] ? "" : h("p", {class: "small soft"}, "Nothing on the injury report yet, so this uses the last game."));
+  }
+  return box;
+}
+
+function chart(g) {
+  const svg = s("svg", {role: "img", "aria-label": `Chance of ${g.home} winning through the game, now ${pct(g.home_win)}`});
+  const paint = () => {
+    const W = svg.clientWidth, H = 190, L = 40, R = 12, T = 8, B = 26; if (!W) return;
+    const end = Math.max(48, ...g.history.map(d => d[0])), x = m => L + (W - L - R) * m / end, y = p => T + (H - T - B) * (1 - p);
+    svg.replaceChildren();
+    for (const v of [0, .5, 1]) svg.append(s("line", {x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "var(--line)"}),
+      s("text", {x: L - 6, y: y(v) + 4, "text-anchor": "end"}, v * 100 + "%"));
+    for (const [m, t] of [[0, "Tip-off"], [12, "Q2"], [24, "Half"], [36, "Q4"], [48, "End"]])
+      svg.append(s("text", {x: x(m), y: H - 6, "text-anchor": m === 0 ? "start" : m >= end ? "end" : "middle"}, t));
+    const pts = [[0, g.pregame?.home_win ?? g.history[0][1]], ...g.history];
+    svg.append(s("polyline", {points: pts.map(d => x(d[0]) + "," + y(d[1])).join(" "), fill: "none", stroke: "var(--home)", "stroke-width": 2, "stroke-linejoin": "round"}));
+    const z = pts.at(-1); svg.append(s("circle", {cx: x(z[0]), cy: y(z[1]), r: 5, fill: "var(--home)", stroke: "var(--panel)", "stroke-width": 2}));
+    svg.onpointermove = e => {
+      const m = (e.clientX - svg.getBoundingClientRect().left - L) / (W - L - R) * end;
+      const d = pts.reduce((a, b) => Math.abs(b[0] - m) < Math.abs(a[0] - m) ? b : a), t = $("tip");
+      t.textContent = `${Math.floor(d[0])} min played: ${g.home} ${pct(d[1])}`; t.style.display = "block";
+      t.style.left = Math.min(e.clientX + 12, innerWidth - t.offsetWidth - 8) + "px"; t.style.top = e.clientY - 38 + "px";
+    };
+    svg.onpointerleave = () => $("tip").style.display = "none";
+  };
+  requestAnimationFrame(paint); svg.paint = paint; return svg;
+}
+
+function liveNow(g) {
+  const box = h("section", {class: "panel"}, h("h3", {}, "Right now"));
+  if (g.phase === "before") box.append(h("p", {}, `Tip-off is at ${tipoff(g)}.`), h("p", {class: "soft"}, "Live odds appear here once the game starts, and update every 30 seconds."));
+  else if (g.phase === "final") {
+    const won = g.home_score > g.away_score ? g.home : g.away, p = g.pregame;
+    box.append(h("p", {}, `Final: ${g.away} ${g.away_score}, ${g.home} ${g.home_score}.`),
+      !p ? "" : h("p", {}, (p.home_win >= .5 ? g.home : g.away) === won ? "The pregame pick was right." : "The pregame pick was wrong."));
+  } else {
+    box.append(bar(g, g.home_win), h("p", {}, `${g.away} ${g.away_score}, ${g.home} ${g.home_score}, ${g.status}`));
+    if (g.how === "simple") box.append(h("p", {class: "small soft"}, "Using the simple formula: score, time left and the pregame pick only."));
+    for (const n of (g.notes || "").split("; ").filter(Boolean)) {
+      const i = n.indexOf(": "); box.append(h("p", {class: "small"}, h("b", {}, n[0].toUpperCase() + n.slice(1, i)), n.slice(i)));
+    }
+  }
+  if (g.history.length) box.append(h("p", {class: "small soft"}, `Chance of ${g.home} winning`), chart(g));
+  return box;
+}
+
+function players(g, side) {
+  const list = g.players[side], during = list.some(p => p.so_far);
+  const box = h("section", {class: "panel"}, h("h3", {}, h("i", {class: "key " + side}), `${g[side + "_name"] || g[side]} players`));
+  if (!list.length) { box.append(h("p", {class: "soft"}, "No projections saved for this team.")); return box; }
+  const cell = (p, k, digits) => h("td", {}, during ? h("b", {}, String(p.so_far?.[k] ?? 0)) : "", during ? " / " : "", p[k][0].toFixed(digits));
+  box.append(h("div", {class: "scroll"}, h("table", {},
+    h("thead", {}, h("tr", {}, ...["Player", "Min", "Points", "Reb", "Ast"].map(t => h("th", {scope: "col"}, t)))),
+    h("tbody", {}, ...list.map(p => h("tr", p.sit >= .1 ? {class: "flag"} : {},
+      h("td", {}, p.name, p.sit >= .1 && !p.so_far ? h("small", {}, h("br"), `${pct(p.sit)} chance of sitting out`) : ""),
+      cell(p, "min", 0), h("td", {}, during ? h("b", {}, String(p.so_far?.pts ?? 0)) : "", during ? " / " : "", p.pts[0].toFixed(1), h("small", {}, ` ${Math.round(p.pts[1])}–${Math.round(p.pts[2])}`)),
+      cell(p, "reb", 1), cell(p, "ast", 1)))))));
+  return box;
+}
+
+function draw() {
+  const d = state, on = new Set(d.games.map(g => g.id));
+  if (!on.has(chosen)) chosen = (d.games.find(g => g.phase === "live") || d.games.find(g => g.phase === "before") || d.games[0])?.id ?? null;
+  const focus = document.activeElement?.id;
+  $("day").textContent = d.day || "Loading";
+  $("check").disabled = !!d.stage; $("check").textContent = d.stage ? "Checking…" : "Check injury report"; $("auto").checked = d.auto;
+  $("status").textContent = d.stage ? d.stage + "…" : [d.report && `Injury report from ${d.report} ET`, d.checked && `last checked ${d.checked}`,
+    d.live_at && `scores from ${d.live_at}`, d.results && `results through ${d.results}`].filter(Boolean).join(", ");
+  $("alerts").replaceChildren(...[d.error, d.live_error].filter(Boolean).map(t => h("p", {class: "alert"}, t)));
+  $("games").replaceChildren(...d.games.length ? d.games.map(card) : [h("p", {class: "soft"}, d.stage ? "Loading tonight's games. The first load takes about half a minute." : "No games today.")]);
+  const g = d.games.find(x => x.id === chosen);
+  $("detail").replaceChildren(...g ? [
+    h("h2", {}, `${g.away_name || g.away} at ${g.home_name || g.home}`),
+    h("div", {class: "two"}, pregame(g), liveNow(g)),
+    h("p", {class: "small soft"}, "Player numbers assume he plays. The small range after points holds about 80% of results." +
+      (g.players.away.concat(g.players.home).some(p => p.so_far) ? " Bold is what he has so far." : "")),
+    h("div", {class: "two"}, players(g, "away"), players(g, "home"))] : []);
+  $("changes").replaceChildren(d.changes.length ? h("ul", {}, ...d.changes.map(c => h("li", {},
+    h("b", {}, `${c.at}, ${c.game}`), h("br"), `${c.home} ${pct(c.from)} to ${pct(c.to)}`, ...c.people.map(t => h("div", {class: "small soft"}, t)))))
+    : h("p", {class: "soft"}, "No changes since you opened the dashboard."));
+  $("record").textContent = d.record;
+  if (focus) $(focus)?.focus({preventScroll: true});
+}
+
+async function load() {
+  try {
+    const text = await (await fetch("/api/state")).text();
+    if (text !== last) { last = text; state = JSON.parse(text); draw(); }
+  } catch { $("alerts").replaceChildren(h("p", {class: "alert"}, "The dashboard program is not running. Start src/dashboard.py again.")); last = ""; }
+}
+const post = path => fetch(path, {method: "POST", headers: {"X-Dashboard": "1"}}).then(load).catch(load);
+$("check").onclick = () => { $("check").disabled = true; post("/api/check"); };
+$("auto").onchange = e => post("/api/auto/" + (e.target.checked ? "on" : "off"));
+addEventListener("resize", () => document.querySelectorAll("svg").forEach(e => e.paint?.()));
+load(); setInterval(load, 3000);
+}
+</script>
+</body>
+</html>

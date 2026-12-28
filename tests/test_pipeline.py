@@ -424,3 +424,40 @@ def test_live_games_get_the_same_features_as_training(one_game):
         row, _ = lf.current(seen, g.home_id, g.away_id, norms, starters(events), now, score)
         for c in lf.FEATURES + ["lead"]:
             assert row[c] == pytest.approx(trained.loc[left, c]), (left, c)
+
+
+def test_dashboard_answers_only_its_own_page():
+    import threading
+    from http.client import HTTPConnection
+    from http.server import ThreadingHTTPServer
+    import dashboard
+
+    class Board:
+        auto, stage, next_check, checks = True, None, 0, 0
+        working = threading.Lock()
+        def state(self):
+            return dashboard.clean({"p": float("nan"), "n": np.float64(.5)})
+        def check(self):
+            Board.checks += 1
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), dashboard.Handler)
+    port = server.server_address[1]
+    dashboard.Handler.board, dashboard.Handler.hosts = Board(), (f"127.0.0.1:{port}",)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def ask(method, path, **headers):
+        c = HTTPConnection("127.0.0.1", port, timeout=5)
+        c.request(method, path, headers=headers)
+        answer = c.getresponse()
+        return answer.status, answer.read()
+    try:
+        assert ask("GET", "/api/state") == (200, b'{"p": null, "n": 0.5}')
+        assert ask("GET", "/")[0] == 200
+        assert ask("GET", "/api/state", Host="evil.test")[0] == 403
+        assert ask("POST", "/api/check")[0] == 403 and Board.checks == 0
+        assert ask("POST", "/api/check", **{"X-Dashboard": "1"})[0] == 202
+        assert ask("POST", "/api/auto/off", **{"X-Dashboard": "1"})[0] == 200 and dashboard.Handler.board.auto is False
+        assert ask("GET", "/../data/live_log.csv")[0] == 404
+    finally:
+        server.shutdown()
+        server.server_close()

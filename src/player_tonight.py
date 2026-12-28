@@ -46,12 +46,9 @@ def project(rows, saved):
     return out
 
 
-def main(only):
-    new = games_left()
-    if new.empty:
-        return print("No games left to start today.")
-    team, advanced, players, reports = load()
-    path = injuries.download_latest()
+def project_games(new, data, path):
+    """Projections for every regular who may play in these games."""
+    team, advanced, players, reports = data
     team, advanced = add_unplayed(team, advanced, new)
     reports = pd.concat([reports[reports.GAME_DATE < new.GAME_DATE.min()], tonights_report(path, new)])
     _, r = list_rosters(team, players)
@@ -66,8 +63,21 @@ def main(only):
     out["team"] = out.TEAM_ID.map(new.drop_duplicates("TEAM_ID").set_index("TEAM_ID").TEAM_ABBREVIATION)
     out["predicted_at_utc"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     out["injury_report"] = path.stem
+    return out
+
+
+def save(out):
     LOG.parent.mkdir(exist_ok=True)
     out.drop(columns="TEAM_ID").to_csv(LOG, mode="a", header=not LOG.exists(), index=False, float_format="%.2f")
+
+
+def main(only):
+    new = games_left()
+    if new.empty:
+        return print("No games left to start today.")
+    path = injuries.download_latest()
+    out = project_games(new, load(), path)
+    save(out)
 
     print(f"Injury report {path.stem}. If he plays; brackets hold about 80% of results.")
     for g in new.drop_duplicates("GAME_ID").sort_values("tipoff").itertuples():
