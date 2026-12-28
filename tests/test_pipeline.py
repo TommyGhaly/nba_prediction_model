@@ -407,3 +407,20 @@ def test_player_ranges_cover_most_results():
     low, high = likely_range(range_table(guess, actual), guess.to_numpy())
     assert ((actual >= low) & (actual <= high)).mean() == pytest.approx(.8, abs=.02)
     assert (low >= 0).all()
+
+
+def test_live_games_get_the_same_features_as_training(one_game):
+    """Cut a past game at several moments, as the live feed would. Features must match training."""
+    import live_features as lf
+    from game_state import elapsed_at, starters
+    from play_by_play import clock_seconds
+    g, events, norms = one_game
+    trained = lf.replay(g.game_id, g.home_id, g.away_id, norms).set_index("seconds_left")
+    for left in (2400, 1440, 900, 300, 60, 30):
+        now = lf.GAME_SECONDS - left
+        seen = [e for e in events if elapsed_at(e["period"], clock_seconds(e["clock"])) < now]
+        last = max(seen, key=lambda e: (elapsed_at(e["period"], clock_seconds(e["clock"])), e["orderNumber"]))
+        score = int(last["scoreHome"]), int(last["scoreAway"])
+        row, _ = lf.current(seen, g.home_id, g.away_id, norms, starters(events), now, score)
+        for c in lf.FEATURES + ["lead"]:
+            assert row[c] == pytest.approx(trained.loc[left, c]), (left, c)

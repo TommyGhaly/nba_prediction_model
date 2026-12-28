@@ -1,4 +1,5 @@
 """Download and cache raw play-by-play, one compressed file per game."""
+import argparse
 import gzip
 import json
 import re
@@ -12,7 +13,8 @@ from nba_api.live.nba.endpoints import playbyplay
 FOLDER = Path(__file__).resolve().parents[1] / "data/play_by_play"
 # This server also runs the live scoreboard, and it blocked us after about 700 requests at
 # 2 a second. Go slowly, stop at the first refusal, and do not download during games.
-INTERVAL = 3.0
+INTERVAL = 3.0  # seconds between requests; --every changes it for one run
+_last_request = 0.0
 
 
 def clock_seconds(text):
@@ -32,7 +34,9 @@ def actions(game_id):
     if path.exists():
         return json.loads(gzip.decompress(path.read_bytes()))
     for attempt in range(4):
-        time.sleep(INTERVAL)
+        global _last_request
+        time.sleep(max(0.0, _last_request + INTERVAL - time.monotonic()))
+        _last_request = time.monotonic()
         try:
             data = playbyplay.PlayByPlay(game_id, timeout=20).get_dict()["game"]["actions"]
             break
@@ -76,6 +80,11 @@ def download(seasons):
 
 
 if __name__ == "__main__":
-    if "2025-26" in sys.argv[1:]:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("seasons", nargs="*", default=["2022-23", "2023-24", "2024-25"])
+    parser.add_argument("--every", type=float, default=INTERVAL, metavar="SECONDS")
+    args = parser.parse_args()
+    if "2025-26" in args.seasons:
         sys.exit("2025-26 is held back for the live model's final test")
-    download(sys.argv[1:] or ["2022-23", "2023-24", "2024-25"])
+    INTERVAL = args.every
+    download(args.seasons)

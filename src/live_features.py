@@ -110,13 +110,17 @@ def replay(game_id, home_id, away_id, norms):
     events = in_order(actions(game_id))
     state = GameState(home_id, away_id, starters(events))
     rows, leads, i = [], {}, 0
-    moments = sorted({GAME_SECONDS - s for s in SNAPSHOTS})
-    for moment in moments:
+    moments = {GAME_SECONDS - s for s in SNAPSHOTS}
+    # Runs need the lead exactly 3 and 6 minutes earlier, also for snapshots between whole minutes.
+    lead_only = {m - ago for m in moments for ago in (180, 360) if m >= ago} - moments
+    for moment in sorted(moments | lead_only):
         while i < len(events) and elapsed_at(events[i]["period"], clock_seconds(events[i]["clock"])) < moment:
             state.update(events[i])
             i += 1
         state.advance(moment)
         leads[moment] = state.score[home_id] - state.score[away_id]
+        if moment in lead_only:
+            continue
         if moment and moment % 720 == 0:  # a new quarter: team fouls start again
             fouls, state.team_fouls = state.team_fouls, dict.fromkeys(state.teams, 0)
             rows.append(snapshot(state, norms, leads))
@@ -124,6 +128,30 @@ def replay(game_id, home_id, away_id, norms):
         else:
             rows.append(snapshot(state, norms, leads))
     return pd.DataFrame(rows).assign(game_id=game_id)
+
+
+def current(events, home_id, away_id, norms, lineup, time, score):
+    """The same features for a game in progress, at this moment. Returns (row, state).
+
+    The scoreboard supplies the time and score; play-by-play supplies everything else.
+    """
+    state, then = GameState(home_id, away_id, lineup), {}
+    marks = [m for m in (time - 360, time - 180) if m >= 0]
+    for e in in_order(events):
+        at = elapsed_at(e["period"], clock_seconds(e["clock"]))
+        if at > time:
+            break
+        for m in marks:
+            if at >= m and m not in then:
+                then[m] = state.score[home_id] - state.score[away_id]
+        state.update(e)
+    state.advance(time)
+    state.score = {home_id: score[0], away_id: score[1]}
+    for m in marks:
+        then.setdefault(m, state.score[home_id] - state.score[away_id])
+    if time and time % 720 == 0:  # between quarters
+        state.team_fouls = dict.fromkeys(state.teams, 0)
+    return snapshot(state, norms, then), state
 
 
 def _one(job):

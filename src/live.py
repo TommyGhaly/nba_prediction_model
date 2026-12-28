@@ -1,6 +1,10 @@
-"""Live win odds from the score, the time left and the pregame prediction.
+"""Live win odds while games are being played.
 
-The lead is treated as a random walk: the pregame margin arrives evenly over the game, and
+The trained model (live_model.py) uses the score, time left, pregame prediction, possession, fouls,
+lineups and player form. If play-by-play is missing or a game is in overtime, it falls back to a
+simple formula that needs only the score, the time left and the pregame prediction.
+
+In the simple formula the lead is treated as a random walk: the pregame margin arrives evenly over the game, and
 the uncertainty shrinks with the square root of the time left. Scores swing more late in games
 than a plain random walk allows, so the spread widens as time runs down.
 
@@ -19,11 +23,12 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
-from nba_api.live.nba.endpoints import scoreboard
+from nba_api.live.nba.endpoints import boxscore, playbyplay, scoreboard
 from scipy.stats import norm
 
 import evaluation as ev
 import game_model as gm
+from game_state import starters
 from play_by_play import minute_snapshots, seconds_left
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,7 +62,72 @@ def pregame_predictions():
     return log.drop_duplicates("game_id", keep="last").set_index("game_id").margin_report.to_dict()
 
 
-def show(spread):
+class Context:
+    """What does not change during the evening: models and each player's normal level."""
+
+    def __init__(self):
+        from availability import load_players
+        from live_features import norms_now
+        self.spread = joblib.load(ROOT / "models/game_ridge.joblib")["spread"]
+        path = ROOT / "models/live.joblib"
+        self.model = joblib.load(path) if path.exists() else None
+        players = load_players(pd.read_parquet(ROOT / "data/team_games.parquet"))
+        self.norms = norms_now(players)
+        self.names = players.drop_duplicates("PLAYER_ID", keep="last").set_index("PLAYER_ID").PLAYER_NAME.to_dict()
+        self.lineups = {}
+
+    def lineup(self, game_id, events):
+        """Announced starters, from the box score once per game."""
+        if game_id not in self.lineups:
+            box = boxscore.BoxScore(game_id, timeout=15).get_dict()["game"]
+            first = {box[s]["teamId"]: {p["personId"] for p in box[s]["players"] if p.get("starter") == "1"}
+                     for s in ("homeTeam", "awayTeam")}
+            if any(len(x) != 5 for x in first.values()):
+                return starters(events)
+            self.lineups[game_id] = first
+        return self.lineups[game_id]
+
+
+def trained_odds(context, g, margin, left, events=None, lineup=None):
+    """(chance the home team wins, notes about players) from the trained model."""
+    from live_features import current
+    from live_model import chance
+    if events is None:
+        events = playbyplay.PlayByPlay(g["gameId"], timeout=15).get_dict()["game"]["actions"]
+        lineup = context.lineup(g["gameId"], events)
+    home, away = g["homeTeam"], g["awayTeam"]
+    row, state = current(events, home["teamId"], away["teamId"], context.norms, lineup, GAME_SECONDS - left,
+                         (home["score"], away["score"]))
+    p = float(chance(context.model, pd.DataFrame([{**row, "pregame": margin}]))[0])
+    if not 0 <= p <= 1:
+        raise ValueError("no usable probability")
+    return p, player_notes(context, state)
+
+
+def player_notes(context, state):
+    """Players far from their normal, in foul trouble, or off the court unusually long."""
+    from live_features import production
+    hot, cold, fouls, away = [], [], [], []
+    for p in state.team_of:
+        n, stats = context.norms.get(p), state.stats.get(p)
+        if n is None or n["minutes"] < 20:
+            continue
+        name, played = context.names.get(p, str(p)), state.seconds[p] / 60
+        heat = (production(stats) if stats else 0) - n["form"] * played
+        if played >= 5 and abs(heat) >= 6:
+            (hot if heat > 0 else cold).append((abs(heat), name))
+        if stats and stats["PF"] >= 2 + state.time // 720 and stats["PF"] >= 3:
+            fouls.append((stats["PF"], f"{name} ({stats['PF']})"))
+        rest = (state.time - state.last_seen.get(p, 0)) / 60
+        if rest >= 12:
+            away.append((rest, f"{name} ({rest:.0f} min)"))
+    parts = [f"{label}: " + ", ".join(x for _, x in sorted(items, reverse=True)[:4])
+             for label, items in (("above normal", hot), ("below normal", cold), ("foul trouble", fouls),
+                                  ("off the court", away)) if items]
+    return "; ".join(parts)
+
+
+def show(context):
     """Print the current odds and return True once every game is over."""
     pregame = pregame_predictions()  # read every time, so tonight.py --watch updates show up
     games = scoreboard.ScoreBoard(timeout=20).get_dict()["scoreboard"]["games"]
@@ -75,14 +145,22 @@ def show(spread):
         started = g["gameStatus"] == 2
         left = seconds_left(g["period"], g["gameClock"]) if started else GAME_SECONDS
         lead = home["score"] - away["score"] if started else 0
-        p = float(live_win_probability(lead, left, margin or 0, spread))
+        p, how, notes = float(live_win_probability(lead, left, margin or 0, context.spread)), "simple", ""
+        if started and context.model and g["period"] <= 4 and left > 0:
+            try:
+                p, notes = trained_odds(context, g, margin or 0, left)
+                how = "trained"
+            except Exception as e:
+                note += f"  (simple formula: {type(e).__name__})"
         score = f"{away['score']}-{home['score']}, {status}" if started else status
         print(f"  {name:11s} {score:22s} {home['teamTricode']} {p:4.0%} ({fair_odds(p)})   "
               f"{away['teamTricode']} {1 - p:4.0%} ({fair_odds(1 - p)}){note}")
+        if notes:
+            print(f"              {notes}")
         if started:
             rows.append({"seen_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                          "game_id": g["gameId"], "period": g["period"], "seconds_left": left,
-                         "lead": lead, "pregame_margin": margin, "home_win": round(p, 4)})
+                         "lead": lead, "pregame_margin": margin, "home_win": round(p, 4), "model": how})
     if rows:
         path = ROOT / "data/live_log.csv"
         pd.DataFrame(rows).to_csv(path, mode="a", header=not path.exists(), index=False)
@@ -163,12 +241,12 @@ if __name__ == "__main__":
     elif args.backtest:
         backtest()
     else:
-        spread = joblib.load(ROOT / "models/game_ridge.joblib")["spread"]
+        context = Context()
         try:
             failures = 0
             while True:
                 try:
-                    finished, failures = show(spread), 0
+                    finished, failures = show(context), 0
                 except Exception as e:  # wait longer each time: the server blocks eager clients
                     finished, failures = False, failures + 1
                     print(f"{datetime.now():%-I:%M:%S %p}  update failed ({type(e).__name__})")

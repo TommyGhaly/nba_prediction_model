@@ -162,14 +162,18 @@ def main():
     simple = live_win_probability(first.lead, first.seconds_left, first.pregame, first.spread)
     for name, make in (("linear", lambda: LinearCorrection(**ridge)), ("trees", lambda: TreeCorrection(**tree))):
         print("  {:15s} {:+.4f} ({:+.4f} to {:+.4f})".format(name, *gain(first, simple, cross_validated(first, make))))
-    print("  linear model without each group:")
     full = cross_validated(first, lambda: LinearCorrection(**ridge))
+    bare = cross_validated(first, lambda: LinearCorrection([], alpha=1))
+    print("  {:15s} {:+.4f} ({:+.4f} to {:+.4f})".format("rescaled only", *gain(first, simple, bare)))
+    extra = [gain(first, bare, full)]
+    print("  linear model without each group:")
     for name, group in GROUPS.items():
         less = cross_validated(first, lambda: LinearCorrection([f for f in FEATURES if f not in group], **ridge))
         print("    {:23s} {:+.4f} ({:+.4f} to {:+.4f})".format(name, *gain(first, less, full)))
 
     d = live[live.season.isin(SEASONS)]
     odds = {"simple formula": pd.Series(live_win_probability(d.lead, d.seconds_left, d.pregame, d.spread), d.index),
+            "rescaled only": walk(live, lambda: LinearCorrection([], alpha=1)),
             "linear": walk(live, lambda: LinearCorrection(**ridge)),
             "trees": walk(live, lambda: TreeCorrection(**tree))}
     odds["linear + trees"] = (odds["linear"] + odds["trees"]) / 2
@@ -183,19 +187,30 @@ def main():
     print("\nLog loss gained over the simple formula (95% range)")
     for n in list(odds)[1:]:
         print("  {:15s} {:+.4f} ({:+.4f} to {:+.4f})".format(n, *gain(d, odds["simple formula"], odds[n])))
-    best = min(("linear", "trees"), key=lambda n: gm.losses(d.assign(pred_win=odds[n])).mean())
+    extra.append(gain(d, odds["rescaled only"], odds["linear"]))
+    print("\nLive features beyond rescaling: " + "; ".join(
+        "{} {:+.4f} ({:+.4f} to {:+.4f})".format(n, *e) for n, e in zip(("cross-validated", "newer seasons"), extra)))
+    extra_trees = gain(d, odds["linear"], odds["trees"])
+    print("Trees beyond linear, newer seasons: {:+.4f} ({:+.4f} to {:+.4f})".format(*extra_trees))
+    # Keep the simplest version unless a bigger one is better by more than luck.
+    best = "rescaled only" if min(e[1] for e in extra) <= 0 else "trees" if extra_trees[1] > 0 else "linear"
     print(f"\n{best} calibration\n" + ev.calibration(d.assign(pred_win=odds[best])).round(3).to_string())
 
-    kinds = {"linear": lambda: LinearCorrection(**ridge), "trees": lambda: TreeCorrection(**tree)}
+    kinds = {"rescaled only": lambda: LinearCorrection([], alpha=1), "linear": lambda: LinearCorrection(**ridge), "trees": lambda: TreeCorrection(**tree)}
     bundle = {**train(live, kinds[best]), "kind": best, "trained_through": live.season.max()}
     joblib.dump(bundle, ROOT / "models/live.joblib")
     print(f"\nSaved the {best} model: spread {bundle['spread']:.2f}, late widening {bundle['late']:.2f}")
-    if best == "linear":
-        m, k = bundle["model"], len(FEATURES)
+    if best != "trees":
+        m = bundle["model"]
+        k = len(m.features)
         w = m.model.coef_ / m.scale
         print("\nPoints on the rest-of-game margin, per unit of each feature")
-        print(pd.DataFrame({"half left": w[:k] + .5 * w[k:2 * k], "5 min left": w[:k] + 5 / 48 * w[k:2 * k]}, FEATURES).round(2).to_string())
+        print(pd.DataFrame({"half left": w[:k] + .5 * w[k:2 * k], "5 min left": w[:k] + 5 / 48 * w[k:2 * k]},
+                           m.features).round(2).to_string() if k else "")
+        lead, pre = w[2 * k:2 * k + 2] + .5 * w[2 * k + 2:]
+        print(f"At halftime: each point of lead counts as {1 + .5 * lead:.2f}, of the pregame margin as {.5 + .5 * pre:.2f}")
 
 
 if __name__ == "__main__":
-    main()
+    import live_model  # so the saved model can be loaded from other scripts
+    live_model.main()

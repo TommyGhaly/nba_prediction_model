@@ -29,6 +29,18 @@ improves by 0.012 (95% range 0.004 to 0.020).
 The rolling average is the last 5 games for minutes and the last 20 for the rest, whichever was
 toughest to beat in validation. Full output is in [results/](results/).
 
+**Live win odds, 2023-24 and 2024-25 (2,628 games, validation seasons)**
+
+| Log loss | Simple formula | Trained model |
+|---|---|---|
+| Halftime | 0.4929 | **0.4825** |
+| 6 minutes left | 0.2907 | **0.2872** |
+| Every minute of every game | 0.4491 | **0.4397** |
+
+About two thirds of that gain comes from weighing the lead and the pregame prediction better. Possession,
+lineups, fouls and player form add the rest: 0.003 (95% range 0.001 to 0.005). The final test on 2025-26
+has not been run for this model.
+
 **Live record.** Predictions are logged with a timestamp in [predictions/](predictions/) and pushed
 before games start. The running score is in [results/live_record.txt](results/live_record.txt).
 
@@ -43,7 +55,9 @@ before games start. The running score is in [results/live_record.txt](results/li
    probability. Boosted trees were tried and did slightly worse.
 4. **Player models.** Boosted trees predict minutes, then points, rebounds and assists per minute.
    Each projection comes with a range meant to hold 80% of results.
-5. **Live odds.** Win probability from the score, the time left and the pregame prediction.
+5. **Live odds.** Each game is rebuilt from play-by-play: score, lineups, fouls, possession and every
+   player's stats. A linear model then corrects a simple random-walk formula. If the feed fails, or a
+   game goes to overtime, the simple formula takes over.
 
 ![Pregame signal](figures/05_pregame_signal.png)
 
@@ -63,6 +77,8 @@ before games start. The running score is in [results/live_record.txt](results/li
 | Missing players, weighted by win shares | Clear gain |
 | Injury reports instead of "missed the last game" | Gain, mostly when a strong player's status had just changed |
 | Missing teammates, for player minutes | The largest gain of the feature groups tested |
+| Minutes and win shares each team still has available, during a game | Small gain, with other player features |
+| Hot or cold shooting, during a game | No measurable gain beyond the score |
 | A player's record against tonight's opponent | No measurable gain |
 | A player's record against top defenses and rebounders | No measurable gain |
 
@@ -88,6 +104,17 @@ Build everything once. The two downloads are deliberately slow so the servers do
 .venv/bin/python src/player_model.py
 ```
 
+The live model also needs play-by-play. The quick way is to put the `cdnnba` season files from
+[shufinskiy/nba_data](https://github.com/shufinskiy/nba_data) in `data/archive/`. The first script
+downloads one season from the NBA, so the second can check the archive against it.
+
+```bash
+.venv/bin/python src/play_by_play.py 2022-23
+.venv/bin/python src/import_archive.py
+.venv/bin/python src/live_features.py
+.venv/bin/python src/live_model.py
+```
+
 Then, on a game day:
 
 | Command | What it does |
@@ -103,7 +130,8 @@ Then, on a game day:
 - One game is very hard to predict: results land about 14 points either side of even a good forecast.
 - Player projections cover regulars and assume the player plays. His chance of sitting out is shown
   next to them.
-- The live odds do not yet use possession, fouls or lineups. A trained version that does is in progress.
+- The live model has been tested by replaying past games. The NBA feed does not flag injuries during a
+  game, so a player who leaves hurt only shows up as being off the court for a long time.
 - 2025-26 appeared in early exploratory charts, though no model was trained or tuned on it.
 - The models are trained through 2024-25.
 - There is no comparison with betting markets, which would be the toughest benchmark.
@@ -112,12 +140,12 @@ Then, on a game day:
 
 | Path | Contents |
 |---|---|
-| `src/fetch_data.py`, `src/fetch_injuries.py`, `src/play_by_play.py` | Downloads |
+| `src/fetch_data.py`, `src/fetch_injuries.py`, `src/play_by_play.py`, `src/import_archive.py` | Downloads |
 | `src/features.py`, `src/availability.py`, `src/win_shares.py`, `src/injuries.py` | Pregame features |
 | `src/game_model.py`, `src/evaluation.py`, `src/final_test.py` | Game model and testing |
 | `src/player_features.py`, `src/player_model.py`, `src/final_test_players.py` | Player models |
 | `src/tonight.py`, `src/player_tonight.py`, `src/live.py`, `src/score.py` | Daily use |
-| `src/game_state.py`, `src/live_features.py`, `src/live_model.py` | Trained live model, in progress |
+| `src/game_state.py`, `src/live_features.py`, `src/live_model.py` | Live model |
 | `src/visualize.py`, `src/check_data.py` | Charts and data checks |
 
-Data comes from public NBA endpoints. This project is not affiliated with the NBA.
+Data comes from public NBA endpoints and, for bulk play-by-play, from shufinskiy/nba_data (Apache-2.0). This project is not affiliated with the NBA.
