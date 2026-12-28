@@ -28,8 +28,8 @@ from scipy.stats import norm
 
 import evaluation as ev
 import game_model as gm
-from game_state import starters
-from play_by_play import minute_snapshots, seconds_left
+from game_state import GameState, elapsed_at, in_order, starters
+from play_by_play import clock_seconds, minute_snapshots, seconds_left
 
 ROOT = Path(__file__).resolve().parents[1]
 GAME_SECONDS = 48 * 60
@@ -74,7 +74,9 @@ class Context:
         players = load_players(pd.read_parquet(ROOT / "data/team_games.parquet"))
         self.norms = norms_now(players)
         self.names = players.drop_duplicates("PLAYER_ID", keep="last").set_index("PLAYER_ID").PLAYER_NAME.to_dict()
-        self.lineups = {}
+        ten = players.sort_values("GAME_DATE").groupby("PLAYER_ID").tail(10).groupby("PLAYER_ID")
+        self.recent = ten[["FGM", "FGA", "FG3M", "FG3A", "STL", "BLK"]].mean().round(2).to_dict("index")  # last 10 games
+        self.lineups, self.ticks, self.finished, self.boxes = {}, {}, set(), {}
 
     def lineup(self, game_id, events):
         """Announced starters, from the box score once per game."""
@@ -88,6 +90,39 @@ class Context:
         return self.lineups[game_id]
 
 
+def add_ticks(context, g, margin, events, lineup):
+    """Odds after every score change so far: {seconds played: [chance, away, home, play]}.
+
+    Like the ticks of a share price. Only new or corrected moments are worked out again.
+    """
+    from live_features import current
+    from live_model import chance
+    ids, known = (g["homeTeam"]["teamId"], g["awayTeam"]["teamId"]), context.ticks.setdefault(g["gameId"], {})
+    moments, score = {}, (0, 0)
+    for e in in_order(events):
+        now = int(e["scoreHome"]), int(e["scoreAway"])
+        if now != score:
+            at = elapsed_at(e["period"], clock_seconds(e["clock"]))
+            moments[at] = now, seconds_left(e["period"], e["clock"]), e["period"], e.get("description") or ""
+            score = now
+    for at in set(known) - set(moments):
+        del known[at]
+    rows, times = [], []
+    for at, (now, left, period, text) in moments.items():
+        if at in known and known[at][1:] == [now[1], now[0], text]:
+            continue
+        known[at] = [None, now[1], now[0], text]
+        if context.model and period <= 4 and left > 0:
+            row, _ = current(events, *ids, context.norms, lineup, at, now)
+            rows.append({**row, "pregame": margin})
+            times.append(at)
+        else:
+            known[at][0] = float(live_win_probability(now[0] - now[1], left, margin, context.spread))
+    if rows:
+        for at, p in zip(times, chance(context.model, pd.DataFrame(rows))):
+            known[at][0] = float(p)
+
+
 def trained_odds(context, g, margin, left, events=None, lineup=None):
     """(chance the home team wins, the rebuilt game) from the trained model."""
     from live_features import current
@@ -95,6 +130,10 @@ def trained_odds(context, g, margin, left, events=None, lineup=None):
     if events is None:
         events = playbyplay.PlayByPlay(g["gameId"], timeout=15).get_dict()["game"]["actions"]
         lineup = context.lineup(g["gameId"], events)
+        try:
+            add_ticks(context, g, margin, events, lineup)
+        except Exception as e:  # the chart is extra; the odds must not depend on it
+            print(f"chart for {g['gameId']} failed: {type(e).__name__}: {e}")
     home, away = g["homeTeam"], g["awayTeam"]
     row, state = current(events, home["teamId"], away["teamId"], context.norms, lineup, GAME_SECONDS - left,
                          (home["score"], away["score"]))
@@ -127,6 +166,19 @@ def player_notes(context, state):
     return "; ".join(parts)
 
 
+def box_score(context, state):
+    """What each player has done so far: {player: {side, name, min, pts, reb, ...}}."""
+    out = {}
+    for p, team in list(state.team_of.items()):
+        x = state.stats[p]
+        out[int(p)] = {"side": "home" if team == state.teams[0] else "away", "name": context.names.get(p, f"Player {p}"),
+                       "on": p in state.court[team], "min": round(state.seconds[p] / 60), "pts": x["PTS"],
+                       "reb": x["OREB"] + x["DREB"], "ast": x["AST"], "stl": x["STL"], "blk": x["BLK"], "tov": x["TOV"],
+                       "fouls": x["PF"], "fgm": x["FGM"], "fga": x["FGA"], "fg3m": x["FG3M"], "fg3a": x["FG3A"],
+                       "ftm": x["FTM"], "fta": x["FTA"]}
+    return out
+
+
 def read_games(context):
     """Every game today with its current odds. Also logs the odds of games in progress."""
     pregame = pregame_predictions()  # read every time, so new injury reports show up
@@ -139,23 +191,35 @@ def read_games(context):
              "home": home["teamTricode"], "away": away["teamTricode"],
              "home_name": f"{home.get('teamCity', '')} {home.get('teamName', '')}".strip(),
              "away_name": f"{away.get('teamCity', '')} {away.get('teamName', '')}".strip(),
-             "home_score": home["score"], "away_score": away["score"], "margin": margin,
+             "home_score": home["score"], "away_score": away["score"], "margin": margin, "elapsed": None,
              "home_win": None, "how": None, "problem": None, "notes": "", "box": {}}
         rows.append(d)
         if d["phase"] == "final":
+            if margin is not None and g["gameId"] not in context.finished:
+                try:  # once, so a finished game keeps its full chart
+                    events = playbyplay.PlayByPlay(g["gameId"], timeout=15).get_dict()["game"]["actions"]
+                    lineup = context.lineup(g["gameId"], events)
+                    add_ticks(context, g, margin, events, lineup)
+                    state = GameState(home["teamId"], away["teamId"], lineup)
+                    for e in in_order(events):
+                        state.update(e)
+                    context.boxes[g["gameId"]] = box_score(context, state)
+                except Exception as e:
+                    print(f"chart for {g['gameId']} failed: {type(e).__name__}")
+                context.finished.add(g["gameId"])
+            d["box"] = context.boxes.get(g["gameId"], {})
             continue
         left = seconds_left(g["period"], g["gameClock"]) if started else GAME_SECONDS
         lead = home["score"] - away["score"] if started else 0
         d["home_win"] = float(live_win_probability(lead, left, margin or 0, context.spread))
         d["how"] = "simple" if started else "pregame"
+        if started:
+            d["elapsed"] = elapsed_at(g["period"], clock_seconds(g["gameClock"]))
         if started and context.model and g["period"] <= 4 and left > 0:
             try:
                 d["home_win"], state = trained_odds(context, g, margin or 0, left)
                 d["how"], d["notes"] = "trained", player_notes(context, state)
-                d["box"] = {int(p): {"min": round(state.seconds[p] / 60), "fouls": state.stats[p]["PF"],
-                                     "pts": state.stats[p]["PTS"], "ast": state.stats[p]["AST"],
-                                     "reb": state.stats[p]["OREB"] + state.stats[p]["DREB"]}
-                            for p in list(state.team_of)}
+                d["box"] = box_score(context, state)
             except Exception as e:
                 d["problem"] = type(e).__name__
         if started:

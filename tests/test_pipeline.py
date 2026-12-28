@@ -461,3 +461,32 @@ def test_dashboard_answers_only_its_own_page():
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_chart_ticks_match_the_live_odds(one_game):
+    """The chart's odds after each basket equal what the display would have shown at that moment."""
+    import joblib
+    import live
+    from game_state import elapsed_at, in_order, starters
+    from play_by_play import clock_seconds
+    path = ft.DATA.parent / "models/live.joblib"
+    if not path.exists():
+        pytest.skip("live model not trained")
+    g, events, norms = one_game
+
+    class Context:
+        model, spread, ticks, names = joblib.load(path), 14.0, {}, {}
+    Context.norms = norms
+    game = {"gameId": g.game_id, "homeTeam": {"teamId": g.home_id}, "awayTeam": {"teamId": g.away_id}}
+    live.add_ticks(Context, game, 3.0, events, starters(events))
+    ticks = Context.ticks[g.game_id]
+    times = sorted(ticks)
+    assert len(times) > 60 and all(0 <= ticks[t][0] <= 1 for t in times)
+    for t in (times[5], times[len(times) // 2]):
+        seen = [e for e in in_order(events) if elapsed_at(e["period"], clock_seconds(e["clock"])) <= t]
+        game["awayTeam"]["score"], game["homeTeam"]["score"] = ticks[t][1:3]
+        p, _ = live.trained_odds(Context, game, 3.0, 2880 - t, seen, starters(events))
+        assert p == pytest.approx(ticks[t][0])
+    before = {t: list(v) for t, v in ticks.items()}
+    live.add_ticks(Context, game, 3.0, events, starters(events))
+    assert ticks == before

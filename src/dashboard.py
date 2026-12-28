@@ -4,7 +4,7 @@ Usage: python src/dashboard.py   then open http://127.0.0.1:8765
 
 It replaces tonight.py --watch: it loads new results, scores old predictions, checks the injury
 report on demand or every five minutes, and logs predictions the same way. Live scores are read
-only while the page is open, at most every 30 seconds.
+only while the page is open, every 15 seconds or slower.
 """
 import argparse
 import json
@@ -52,6 +52,7 @@ class Dashboard:
         self.report = self.checked_at = self.results_through = None
         self.notes, self.filed, self.chances, self.changes = {}, {}, {}, []
         self.games, self.live_at, self.live_due, self.live_failures, self.live_error = [], None, 0.0, 0, None
+        self.live_every = 300
         self.reading = threading.Lock()
 
     # Injury report and predictions
@@ -166,7 +167,9 @@ class Dashboard:
             self.live_failures, self.live_error = 0, None
             soon = pd.Timestamp.now(tz="UTC") + pd.Timedelta(minutes=10)
             busy = any(g["phase"] == "live" or g["phase"] == "before" and pd.Timestamp(g["tipoff"]) < soon for g in self.games)
-            wait = 30 if busy else 300
+            playing = sum(g["phase"] == "live" for g in self.games)
+            wait = max(15, 3 * (playing + 1)) if busy else 300  # at most 20 requests a minute
+            self.live_every = wait
         except Exception as e:  # wait longer each time: the server blocks eager clients
             self.live_failures += 1
             wait = min(30 * 2 ** self.live_failures, 600)
@@ -175,23 +178,33 @@ class Dashboard:
             self.live_due = time.time() + wait
             self.reading.release()
 
-    @staticmethod
-    def history(ids):
-        """Win odds through each game so far: [[minutes played, home chance], ...]."""
-        path = live.ROOT / "data/live_log.csv"
-        if not path.exists():
-            return {}
-        d = pd.read_csv(path, dtype={"game_id": str})
-        d = d[d.game_id.isin(ids)]
-        full = d.period.clip(upper=4) * 12 + (d.period - 4).clip(lower=0) * 5
-        in_period = d.seconds_left - (4 - d.period).clip(lower=0) * 720
-        d["minute"] = (full - in_period / 60).round(2)
-        return {g: x[["minute", "home_win"]].values.tolist() for g, x in d.groupby("game_id")}
+    def ticks(self, g):
+        """[[seconds played, home chance, away score, home score, play], ...] from tip-off to now."""
+        known = dict(self.context.ticks.get(g["id"], {})) if self.context else {}
+        rows = [[t, *v] for t, v in sorted(known.items()) if v[0] is not None]
+        if g["phase"] == "live" and g["home_win"] is not None:
+            rows = [x for x in rows if x[0] <= g["elapsed"]]
+            rows.append([g["elapsed"], g["home_win"], g["away_score"], g["home_score"], ""])
+        return rows
+
+    def player_rows(self, g, mine):
+        """Projections with real numbers beside them, then anyone else who has played."""
+        recent, rows = self.context.recent if self.context else {}, {"away": [], "home": []}
+        for side in rows:
+            seen = set()
+            for p in mine[mine.team == g[side]].sort_values("MIN", ascending=False).itertuples():
+                seen.add(int(p.PLAYER_ID))
+                rows[side].append({"name": p.PLAYER_NAME, "sit": p.sit, "so_far": g["box"].get(int(p.PLAYER_ID)),
+                                   "recent": recent.get(p.PLAYER_ID),
+                                   **{c.lower(): [getattr(p, c), getattr(p, f"{c}_low"), getattr(p, f"{c}_high")] for c in STATS}})
+            for pid, x in g["box"].items():
+                if x["side"] == side and pid not in seen and x["min"] + x["pts"] > 0:
+                    rows[side].append({"name": x["name"], "sit": 0, "so_far": x, "recent": recent.get(pid)})
+        return rows
 
     def state(self):
         self.refresh_live()
         saved, people = tonight.last_saved(), self.last_projections()
-        lines = self.history([g["id"] for g in self.games])
         games = []
         with self.lock:
             for g in self.games:
@@ -202,19 +215,15 @@ class Dashboard:
                                     "report": s.injury_report, "at": s.predicted_at_utc,
                                     "filed": self.filed.get(g["id"], {"home": bool(s.home_report_in), "away": bool(s.away_report_in)}),
                                     "home_note": self.notes.get((g["id"], g["home"])), "away_note": self.notes.get((g["id"], g["away"]))}
-                d["history"] = lines.get(g["id"], [])
-                mine = people[people.GAME_ID == g["id"]]
-                d["players"] = {side: [
-                    {"name": p.PLAYER_NAME, "sit": p.sit, "so_far": g["box"].get(int(p.PLAYER_ID)),
-                     **{c.lower(): [getattr(p, c), getattr(p, f"{c}_low"), getattr(p, f"{c}_high")] for c in STATS}}
-                    for p in mine[mine.team == g[side]].sort_values("MIN", ascending=False).itertuples()] for side in ("away", "home")}
+                d["ticks"] = self.ticks(g)
+                d["players"] = self.player_rows(g, people[people.GAME_ID == g["id"]])
                 games.append(d)
         clock = lambda t: f"{t:%-I:%M %p}" if t else None
         report = datetime.strptime(self.report, "%Y-%m-%d_%I_%M%p") if self.report else None
         return clean({
             "stage": self.stage, "error": self.error, "auto": self.auto, "report": clock(report),
             "checked": clock(self.checked_at), "live_at": f"{self.live_at:%-I:%M:%S %p}" if self.live_at else None,
-            "live_error": self.live_error, "results": f"{self.results_through:%B %-d}" if self.results_through is not None else None,
+            "live_error": self.live_error, "live_every": self.live_every, "results": f"{self.results_through:%B %-d}" if self.results_through is not None else None,
             "day": f"{self.day:%A, %B %-d}" if self.day else None, "games": games, "changes": self.changes,
             "record": score.RECORD.read_text() if score.RECORD.exists() else ""})
 
