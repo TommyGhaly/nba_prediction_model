@@ -1,26 +1,27 @@
 Live record, results through December 28, 2026
 
-Games: 3 scored, 1 waiting
+Games: 4 scored, 0 waiting
                     games  accuracy  log_loss  brier  margin_mae  margin_rmse
-with injury report    3.0       1.0     0.375  0.101       4.640        5.548
-last-game rule        3.0       1.0     0.428  0.126       3.955        5.602
-always picking home: 100.0% correct
+with injury report    4.0      0.75     0.491  0.156       7.076        8.649
+last-game rule        4.0      0.75     0.516  0.168       6.343        8.315
+always picking home: 75.0% correct
 
 Latest results
   2026-12-28  NOP at TOR: picked TOR (61%), TOR won by 13  right
   2026-12-28  CLE at BOS: picked BOS (80%), BOS won by 14  right
   2026-12-28  GSW at PHX: picked PHX (66%), PHX won by 3  right
+  2026-12-28  MIN at DEN: picked DEN (57%), MIN won by 12  wrong
 
-Players: 62 projections scored; 3 did not play (6.2 expected)
+Players: 80 projections scored; 3 did not play (7.5 expected)
      model off by  simple average off by  inside range
-MIN          4.25                   4.44          0.84
-PTS          4.48                   4.66          0.87
-REB          1.84                   1.92          0.87
-AST          1.22                   1.29          0.92
+MIN          4.35                   4.56          0.86
+PTS          4.55                   4.71          0.89
+REB          1.93                   2.04          0.86
+AST          1.27                   1.35          0.90
 
 Biggest scoring surprises, latest day
   Brandon Williams (GSW): projected 13, scored 34
   Payton Pritchard (BOS): projected 13, scored 28
+  Cameron Johnson (DEN): projected 12, scored 0
   Dejounte Murray (PHX): projected 12, scored 23
   Zion Williamson (NOP): projected 22, scored 12
-  LJ Cryer (GSW): projected 9, scored 0
