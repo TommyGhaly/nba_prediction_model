@@ -15,7 +15,7 @@ Players: 62 projections scored; 3 did not play (6.2 expected)
      model off by  simple average off by  inside range
 MIN          4.25                   4.44          0.84
 PTS          4.48                   4.66          0.87
-REB          1.84                   1.92          0.87
+REB          1.86                   1.94          0.87
 AST          1.22                   1.29          0.92
 
 Biggest scoring surprises, latest day
