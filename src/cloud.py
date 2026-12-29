@@ -125,7 +125,7 @@ def snapshot():
         files |= {f"models/{m}.joblib": ROOT / f"models/{m}.joblib" for m in MODELS}
         with tarfile.open(tmp / "snapshot.tar", "w") as tar:
             for name, path in files.items():
-                tar.add(path, name, filter=lambda t: t.replace(uid=0, gid=0, uname="", gname=""))
+                tar.add(path, name, filter=lambda t: t.replace(uid=0, gid=0, uname="", gname="", deep=False))
         gh = lambda *a: subprocess.run(["gh", "release", *a, "-R", REPO], capture_output=True, text=True)
         if gh("view", RELEASE).returncode:
             made = gh("create", RELEASE, "--title", "Data for the scheduled job", "--latest=false",
