@@ -534,3 +534,69 @@ def test_public_feed_is_read_only_and_leaves_out_private_parts(monkeypatch):
         feed.closed = True
         feed.server.shutdown()
         feed.server.server_close()
+
+
+def test_possessions_match_the_nba(raw):
+    """The count from play-by-play against the NBA's own, over games already on this computer."""
+    import box_scores
+    from play_by_play import FOLDER, actions
+    games = sorted(p.name[:10] for p in FOLDER.glob("00225*.json.gz"))[::25]
+    if len(games) < 20:
+        pytest.skip("needs saved play-by-play")
+    official = raw[1][raw[1].GAME_ID.isin(games)].set_index(["GAME_ID", "TEAM_ID"]).POSS
+    off = pd.Series({(g, t): n - official[g, t] for g in games
+                     for t, n in box_scores.possessions(actions(g), official[g].index.tolist()).items()})
+    assert len(off) == 2 * len(games) and (off == 0).mean() > .8 and (off.abs() <= 1).mean() > .97
+
+
+def test_box_scores_add_only_finished_games(raw, tmp_path, monkeypatch):
+    """New rows keep the tables' layout, unfinished games stay out, and a second run adds nothing."""
+    import box_scores
+    for name, d in zip(box_scores.TABLES, (raw[0], raw[1], raw[2].drop(columns="WS"))):
+        d[d.SEASON >= "2024-25"].to_parquet(tmp_path / f"{name}.parquet", index=False)
+    before = {t: pd.read_parquet(tmp_path / f"{t}.parquet") for t in box_scores.TABLES}
+    stats = {**dict.fromkeys(box_scores.BOX.values(), 5), "minutes": "PT240M00.00S", "turnoversTotal": 7, "plusMinusPoints": 3}
+
+    def side(team, score):
+        person = {"personId": team, "name": "A Player", "played": "1", "statistics": {**stats, "minutes": "PT30M31.00S"}}
+        return {"teamId": team, "teamTricode": f"T{team}", "teamCity": "Test", "teamName": str(team), "score": score,
+                "statistics": stats, "players": [person, {**person, "personId": team + 10, "played": "0"}]}
+
+    box = {"gameId": "0022699999", "gameStatus": 3, "gameEt": "2099-01-01T19:30:00-05:00", "homeTeam": side(1, 101), "awayTeam": side(2, 99)}
+    asked = []
+
+    class Box:
+        def __init__(self, game_id, **_):
+            asked.append(game_id)
+
+        def get_dict(self):
+            return {"game": box}
+
+    shot = {"actionType": "2pt", "shotResult": "Missed", "period": 1, "clock": "PT05M00.00S", "orderNumber": 1, "actionNumber": 1}
+    monkeypatch.setattr(box_scores.boxscore, "BoxScore", Box)
+    monkeypatch.setattr(box_scores.play_by_play, "pause", lambda: None)
+    monkeypatch.setattr(box_scores, "actions", lambda g: [{**shot, "teamId": t, "possession": t, "orderNumber": t, "actionNumber": t} for t in (1, 2)])
+    board = [{"gameId": "0022699999", "gameStatus": 3}, {"gameId": "0022699998", "gameStatus": 2}, {"gameId": "0032699997", "gameStatus": 3}]
+    assert box_scores.update(tmp_path, board) == ["0022699999"] and asked == ["0022699999"]
+    for t, old in before.items():
+        new = pd.read_parquet(tmp_path / f"{t}.parquet")
+        assert new.dtypes.equals(old.dtypes) and len(new) == len(old) + 2
+        pd.testing.assert_frame_equal(new[new.GAME_ID != "0022699999"].reset_index(drop=True), old)
+    team = pd.read_parquet(tmp_path / "team_games.parquet").tail(2)
+    assert team.WL.tolist() == ["W", "L"] and team.MATCHUP.tolist() == ["T1 vs. T2", "T2 @ T1"] and team.TOV.eq(7).all()
+    assert box_scores.update(tmp_path, board) == []
+
+
+def test_cloud_page_keeps_results_until_the_next_ones(tmp_path):
+    import cloud
+    game = lambda i, phase, ticks=(): {"id": i, "phase": phase, "ticks": list(ticks), "tipoff": "2026-12-29T00:30:00Z"}
+    page = {"games": [game("a", "final", [[1, .5, 2, 0, ""]]), game("b", "live")], "earlier": []}
+    # Same evening: a finished chart is reused, not lost.
+    games, earlier = cloud.combine([game("a", "final"), game("b", "final", [[1, .6, 0, 2, ""]])], page)
+    assert [len(g["ticks"]) for g in games] == [1, 1] and games[0]["label"] == "Final, Dec 28" and earlier == []
+    # Next day: yesterday's results stay until today's first game ends.
+    games, earlier = cloud.combine([game("c", "before")], {"games": games, "earlier": []})
+    assert [g["id"] for g in earlier] == ["a", "b"]
+    games, earlier = cloud.combine([game("c", "live")], {"games": games, "earlier": earlier})
+    assert [g["id"] for g in earlier] == ["a", "b"]
+    assert cloud.combine([game("c", "final")], {"games": games, "earlier": earlier})[1] == []

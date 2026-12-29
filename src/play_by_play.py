@@ -28,15 +28,20 @@ def seconds_left(period, clock):
     return clock_seconds(clock) + max(0, 4 - period) * 720
 
 
+def pause():
+    """Wait until the next request to this server is allowed."""
+    global _last_request
+    time.sleep(max(0.0, _last_request + INTERVAL - time.monotonic()))
+    _last_request = time.monotonic()
+
+
 def actions(game_id):
     """Every event in a finished game, from the cache if it is there."""
     path = FOLDER / f"{game_id}.json.gz"
     if path.exists():
         return json.loads(gzip.decompress(path.read_bytes()))
     for attempt in range(4):
-        global _last_request
-        time.sleep(max(0.0, _last_request + INTERVAL - time.monotonic()))
-        _last_request = time.monotonic()
+        pause()
         try:
             data = playbyplay.PlayByPlay(game_id, timeout=20).get_dict()["game"]["actions"]
             break

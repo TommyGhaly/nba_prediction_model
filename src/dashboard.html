@@ -112,6 +112,8 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 // The public demo (build_demo.py) is this page with saved data and no program behind it.
 const demo = window.DEMO ?? null;
 let feed = null;  // the live feed from my computer, when the public page has found it
+let saved = null; // the newest picks saved by the scheduled job on GitHub (cloud.py)
+const resting = () => saved ?? demo;  // what the public page shows without a live feed
 let replay = null, state = null, chosen = null, last = "", received = 0;
 const view = {side: "home", span: "game", team: "away"};
 
@@ -217,7 +219,7 @@ function livePanel(g) {
   requestAnimationFrame(() => ticker.update(g));
   return h("section", {class: "panel", id: "live"},
     h("div", {class: "head"},
-      h("div", {}, h("div", {class: "small"}, replay ? h("b", {}, "Replay, ") : g.phase === "live" ? h("span", {class: "on-air"}, h("i", {class: "dot"}), "Live, ") : "", `${g.phase === "live" ? "c" : "C"}hance of the ${g[side + "_name"] || g[side]} winning`), price(g)),
+      h("div", {}, h("div", {class: "small"}, replay ? h("b", {}, "Replay, ") : g.phase === "live" ? h("span", {class: "on-air"}, h("i", {class: "dot"}), g.as_of ? `At ${g.as_of}, ` : "Live, ") : "", `${g.phase === "live" ? "c" : "C"}hance of the ${g[side + "_name"] || g[side]} winning`), price(g)),
       h("div", {class: "tools"}, demo && g.label ? h("button", {id: "play", onclick: () => replay ? stop() : play(state.games.find(x => x.id === chosen))}, replay ? "Stop" : "▶ Play the game") : "",
         seg("Team", "side", [["away", g.away], ["home", g.home]], side, k => view.side = k),
         seg("Time range", "span", [["last", "5 min"], ["quarter", "Quarter"], ["game", "Game"]], view.span, k => view.span = k))),
@@ -236,7 +238,7 @@ function play(full) {
   }, pace)};
   ticker.leave(); ticker.glide = calm.matches ? 0 : pace; view.span = "game"; draw();
 }
-function stop() { if (!replay) return; if (demo && !feed) state = demo; clearInterval(replay.timer); replay = null; ticker.glide = 800; ticker.id = null; draw(); }
+function stop() { if (!replay) return; if (demo && !feed) state = resting(); clearInterval(replay.timer); replay = null; ticker.glide = 800; ticker.id = null; draw(); }
 
 function swings(g) {
   const pts = series(g, view.side), list = pts.slice(1).map((d, i) => ({...d, by: d.p - pts[i].p})).filter(d => d.text && d.text !== "Final" && Math.abs(d.by) >= .02).sort((a, b) => Math.abs(b.by) - Math.abs(a.by)).slice(0, 6);
@@ -306,9 +308,9 @@ function card(g) {
 
 function draw() {
   const d = state, focus = document.activeElement?.id;
-  if (!d.games.some(g => g.id === chosen)) chosen = (demo && !feed && d.games[0] || d.games.find(g => g.phase === "live") || d.games.find(g => g.phase === "before") || d.games[0])?.id ?? null;
+  if (!d.games.some(g => g.id === chosen)) chosen = (demo && !feed && !saved && d.games[0] || d.games.find(g => g.phase === "live") || d.games.find(g => g.phase === "before") || d.games[0])?.id ?? null;
   if (!demo) { $("check").disabled = !!d.stage; $("check").textContent = d.stage ? "Checking…" : "Check injury report"; $("auto").checked = d.auto; }
-  $("status").textContent = demo && !feed ? demo.status : d.stage ? d.stage + "…" : [feed && "Live from my computer", d.day, d.report && `injury report from ${d.report} ET`, d.checked && `checked ${d.checked}`].filter(Boolean).join(", ");
+  $("status").textContent = demo && !feed ? resting().status : d.stage ? d.stage + "…" : [feed && "Live from my computer", d.day, d.report && `injury report from ${d.report} ET`, d.checked && `checked ${d.checked}`].filter(Boolean).join(", ");
   $("alerts").replaceChildren(...[d.error, d.live_error].filter(Boolean).map(t => h("p", {class: "alert"}, t)));
   $("games").replaceChildren(...d.games.length ? d.games.map(card) : [h("p", {class: "soft"}, d.stage ? "Loading tonight's games. The first load takes about half a minute." : "No games today.")]);
   fit();
@@ -318,7 +320,7 @@ function draw() {
     ...g.ticks.length ? [livePanel(g)] : [],
     ...replay ? [] : [...g.ticks.length ? [h("div", {class: "two"}, swings(g), teamStats(g))] : [], h("div", {class: "two"}, pregame(g), demo && !g.pregame?.home_note ? "" : availability(g)), players(g)].filter(Boolean)] : []);
   const scroll = document.querySelector(".scroll"); if (scroll) scroll.scrollLeft = at;
-  if (demo) return;
+  if (demo) { if (saved) { $("record").textContent = saved.record; $("record-panel").hidden = false; } return; }
   $("changes").replaceChildren(d.changes.length ? h("ul", {}, ...d.changes.map(c => h("li", {}, h("b", {}, `${c.at}, ${c.game}: `), `${c.home} ${pct(c.from)} to ${pct(c.to)} `, move(c.to - c.from), ...c.people.map(t => h("div", {class: "small soft"}, t))))) : h("p", {class: "soft"}, "No changes since you opened the dashboard."));
   $("record").textContent = d.record; age();
   if (focus && document.activeElement?.id !== focus) $(focus)?.focus({preventScroll: true});
@@ -329,7 +331,7 @@ function fit() {
   let best = most; for (let c = most; c >= 1 && c > most / 2; c--) if (Math.ceil(n / c) * c - n < Math.ceil(n / best) * best - n) best = c;
   $("games").style.setProperty("--cols", best);
 }
-function age() { const e = $("fresh"), g = state?.games.find(x => x.id === chosen); if (e && g) e.textContent = g.phase === "live" ? `Updated ${Math.round((Date.now() - received) / 1000)}s ago, every ${state.live_every}s` : ""; }
+function age() { const e = $("fresh"), g = state?.games.find(x => x.id === chosen); if (e && g) e.textContent = g.as_of ? `As of ${g.as_of}. New odds about every 20 minutes` : g.phase === "live" ? `Updated ${Math.round((Date.now() - received) / 1000)}s ago, every ${state.live_every}s` : ""; }
 
 async function load() {
   try {
@@ -337,7 +339,18 @@ async function load() {
     if (text !== last) { last = text; const was = state?.live_at; state = JSON.parse(text); if (state.live_at !== was) received = Date.now(); draw(); }
   } catch (e) { if (e instanceof TypeError && state && !String(e).includes("fetch")) throw e; $("alerts").replaceChildren(h("p", {class: "alert"}, "The dashboard program is not running. Start src/dashboard.py again.")); last = ""; }
 }
-// Public page: use the live feed while my computer shares one, and the saved demo otherwise.
+// Public page: use the live feed while my computer shares one, then the picks GitHub saved, then the demo.
+async function look() {
+  if (document.hidden) return;
+  try {
+    const d = await (await fetch(`${demo.saved}?t=${Math.floor(Date.now() / 60000)}`, {cache: "no-store"})).json(), made = new Date(d.updated_at);
+    if (!Array.isArray(d.games) || !(Date.now() - made < 36 * 3600e3) || saved?.updated_at === d.updated_at) return;
+    const at = made.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}), day = made.toDateString() === new Date().toDateString() ? "" : made.toLocaleDateString([], {month: "short", day: "numeric"}) + ", ";
+    for (const g of d.games) if (g.phase === "live") { g.as_of = at; g.status += ` at ${at}`; }
+    const first = !saved; saved = {...d, status: `Saved picks, updated ${day}${at}${d.report ? `, injury report from ${d.report} ET` : ""}`, games: [...d.games, ...d.earlier, demo.games[0]]};
+    if (!feed && !replay) { if (first) chosen = null; state = saved; draw(); }
+  } catch { /* nothing saved: stay with what is showing */ }
+}
 async function find() {
   if (feed || document.hidden) return;
   try {
@@ -357,7 +370,7 @@ async function follow(f) {
     const text = JSON.stringify(d); if (text === f.last) return true;  // nothing new: leave the page alone
     f.last = text; d.games.push(demo.games[0]); state = d; draw(); return true;
   } catch {
-    if (feed === f && ++f.misses >= 4) { clearInterval(f.timer); feed = null; chosen = null; if (!replay) { state = demo; draw(); } }
+    if (feed === f && ++f.misses >= 4) { clearInterval(f.timer); feed = null; chosen = null; if (!replay) { state = resting(); draw(); } }
     return false;
   }
 }
@@ -367,8 +380,8 @@ $("auto").onchange = e => post("/api/auto/" + (e.target.checked ? "on" : "off"))
 addEventListener("resize", () => { fit(); if (ticker.svg?.isConnected) ticker.paint(); });
 if (demo) {
   document.querySelector(".controls").replaceChildren(h("a", {class: "code", href: demo.repo}, "See the code"));
-  $("changes").closest(".two").replaceChildren(...["results", "about"].map(id => $(id + "-demo").content.cloneNode(true)));
-  state = demo; draw(); find(); setInterval(find, 60000); setInterval(age, 1000);
+  $("changes").closest(".two").replaceChildren(...["results", "about", "record"].map(id => $(id + "-demo").content.cloneNode(true)));
+  state = demo; draw(); find(); look(); setInterval(find, 60000); setInterval(look, 120000); addEventListener("visibilitychange", () => { look(); find(); }); setInterval(age, 1000);
 } else { load(); setInterval(load, 2000); setInterval(age, 1000); }
 }
 </script>

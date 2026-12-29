@@ -10,7 +10,7 @@ had never seen, and each beat a simple baseline.
 | **Players** | Minutes, points, rebounds, assists | Points off by 4.43, minutes by 4.59 | 4.68, 5.15 |
 | **Live** | Win odds during the game | Log loss 0.429 | 0.437 |
 
-**[Open the dashboard](https://tommyghaly.github.io/nba_prediction_model/):** live while my computer is running it, and otherwise a playable replay of the comeback below.
+**[Open the dashboard](https://tommyghaly.github.io/nba_prediction_model/):** picks and projections updated on GitHub about every 20 minutes on game days, live odds while my computer is running it, and a playable replay of the comeback below.
 
 <img src="figures/live_odds_replay.png" width="640" alt="Win odds for the New York Knicks through Game 4 of the 2026 NBA Finals. They start at 56%, fall to 1% early in the fourth quarter, and end at 100% after a one-point win.">
 
@@ -26,6 +26,10 @@ had never seen, and each beat a simple baseline.
   most, team stats, and each player's numbers beside his projection.
 - **All day:** a check of the official injury report every five minutes. Predictions are updated and logged when
   a report changes them, then scored the next day.
+
+- **When my computer is off:** a [scheduled job](.github/workflows/update-picks.yml) keeps the public page going. It
+  checks injuries, updates the picks, adds finished games and scores them. Its logs are on the
+  [cloud branch](https://github.com/TommyGhaly/nba_prediction_model/tree/cloud).
 
 ## Results
 
@@ -148,6 +152,11 @@ Then, on a game day:
 | `.venv/bin/python src/tonight.py --watch` | Loads new results, scores old predictions, and updates tonight's picks as injury reports change |
 | `.venv/bin/python src/player_tonight.py` | Projects tonight's players. Add team codes, such as `BOS CLE`, to show only those |
 | `.venv/bin/python src/live.py --watch 30` | Live win odds, refreshed every 30 seconds |
+| `.venv/bin/python src/cloud.py --snapshot` | Uploads the models and data the scheduled job starts from. Run it after training again |
+
+The scheduled job cannot use stats.nba.com, which does not answer GitHub's servers, so `src/box_scores.py` works
+out the same tables from each box score and play-by-play. Checked on 25 games, the results differed from the
+NBA's by at most one possession per team, and no win probability moved by more than 0.1 points.
 | `.venv/bin/python src/score.py --refresh` | Scores every logged prediction |
 | `.venv/bin/python -m pytest -q` | Runs the tests (needs the downloaded data) |
 

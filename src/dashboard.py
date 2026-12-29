@@ -56,6 +56,7 @@ class Dashboard:
         self.games, self.live_at, self.live_due, self.live_failures, self.live_error = [], None, 0.0, 0, None
         self.live_every = 300
         self.reading = threading.Lock()
+        self.load_results = fetch_data.main  # cloud.py adds results another way
 
     # Injury report and predictions
 
@@ -91,7 +92,7 @@ class Dashboard:
         newest = pd.read_parquet(ROOT / "data/team_games.parquet", columns=["GAME_DATE"]).GAME_DATE.max()
         if newest < pd.Timestamp(today - timedelta(days=1)):
             try:
-                fetch_data.main()
+                self.load_results()
             except (Exception, SystemExit) as e:
                 self.error = f"Could not load new results ({type(e).__name__}). Using those already downloaded."
         try:
@@ -130,7 +131,8 @@ class Dashboard:
             for g in new.itertuples():
                 self.notes[g.GAME_ID, g.TEAM_ABBREVIATION] = notes[g.GAME_ID, g.TEAM_ID]
         logged = self.last_projections()
-        if moved or first and set(new.GAME_ID) - set(logged[logged.injury_report == path.stem].GAME_ID):
+        done = logged[logged.injury_report == path.stem] if first else logged
+        if moved or set(new.GAME_ID) - set(done.GAME_ID):
             self.stage = "Updating the player projections"
             player_tonight.save(player_tonight.project_games(new, self.data, path))
         if not self.live_failures:

@@ -1,12 +1,12 @@
-"""Build the public demo page (docs/index.html) from the dashboard and saved data.
+"""Build the public page (docs/index.html) from the dashboard and one saved game.
 
-It shows a replay of Game 4 of the 2026 Finals, which no model trained on, and the picks the
-dashboard has saved for today. GitHub Pages serves the docs folder.
+The page holds a replay of Game 4 of the 2026 Finals, which no model trained on. While it is open it
+also looks for the picks saved by the scheduled job (cloud.py) and the live feed from my computer
+(share.py). GitHub Pages serves the docs folder.
 
-Usage: python src/build_demo.py   (with the dashboard running, to include today's picks)
+Usage: python src/build_demo.py   (after changing dashboard.html)
 """
 import json
-import urllib.request
 from pathlib import Path
 
 import joblib
@@ -58,23 +58,10 @@ def finals():
             "pregame": {"home_win": p, "margin": before.pregame, "filed": {"home": True, "away": True}}}
 
 
-def todays_picks():
-    with urllib.request.urlopen("http://127.0.0.1:8765/api/state", timeout=10) as r:
-        s = json.load(r)
-    out = []
-    for g in s["games"]:
-        if g["phase"] != "before" or not g.get("pregame"):
-            continue
-        day = pd.Timestamp(g["tipoff"]).tz_convert("America/New_York")
-        out.append({**g, "ticks": [], "label": f"Pick for {day:%b %-d}",
-                    "about": f"Saved before tip-off on {day:%B %-d, %Y}, from the {s['report']} ET injury report"})
-    return out
-
-
 def main():
-    picks = todays_picks()
-    data = dashboard.clean({"games": [finals(), *picks], "stage": None, "repo": REPO, "live": "https://raw.githubusercontent.com/TommyGhaly/nba_prediction_model/live/live.json",
-                            "status": "Demo with saved data: one replayed game and picks made before tip-off"})
+    raw = "https://raw.githubusercontent.com/TommyGhaly/nba_prediction_model"
+    data = dashboard.clean({"games": [finals()], "stage": None, "repo": REPO, "live": f"{raw}/live/live.json", "saved": f"{raw}/page/page.json",
+                            "status": "Demo: one replayed game"})
     text = json.dumps(data, allow_nan=False).replace("<", "\\u003c")
     head = f"""<title>{TITLE}</title>
 <meta name="description" content="{ABOUT}">
@@ -90,8 +77,9 @@ def main():
 <tr><td>Minutes, average miss</td><td>5.15</td><td><b>4.59</b></td></tr>
 <tr><td>Points, average miss</td><td>4.68</td><td><b>4.43</b></td></tr></tbody></table>
 <p class="small soft">Lower is better, except for games picked correctly.</p></section></template>
+<template id="record-demo"><section class="panel" id="record-panel" hidden><h3>How this season's logged predictions did</h3><pre id="record" tabindex="0"></pre></section></template>
 <template id="about-demo"><section class="panel"><h3>About this page</h3>
-<p>When my computer is running the dashboard, this page is live: the odds move after every basket and the injury report is checked every five minutes. Otherwise it shows a replay and saved picks.</p>
+<p>Picks and projections are updated on GitHub about every 20 minutes on game days, as injury reports come out. When my computer is running the dashboard, this page is live: the odds move after every basket.</p>
 <p>The replay uses models trained only on earlier seasons. The odds are the model's own, not a sportsbook's.</p>
 <p><a href="{REPO}">Code, method and full results on GitHub</a></p>
 <p class="small soft">Not affiliated with the NBA.</p></section></template>
@@ -103,7 +91,7 @@ def main():
     out.mkdir(exist_ok=True)
     (out / "index.html").write_text(page)
     (out / ".nojekyll").touch()
-    print(f"docs/index.html: {len(page) / 1024:.0f} KB, 1 replay and {len(picks)} saved picks")
+    print(f"docs/index.html: {len(page) / 1024:.0f} KB, 1 replay")
 
 
 if __name__ == "__main__":
