@@ -331,7 +331,7 @@ function fit() {
   let best = most; for (let c = most; c >= 1 && c > most / 2; c--) if (Math.ceil(n / c) * c - n < Math.ceil(n / best) * best - n) best = c;
   $("games").style.setProperty("--cols", best);
 }
-function age() { const e = $("fresh"), g = state?.games.find(x => x.id === chosen); if (e && g) e.textContent = g.as_of ? `As of ${g.as_of}. New odds about every 20 minutes` : g.phase === "live" ? `Updated ${Math.round((Date.now() - received) / 1000)}s ago, every ${state.live_every}s` : ""; }
+function age() { const e = $("fresh"), g = state?.games.find(x => x.id === chosen); if (e && g) e.textContent = g.as_of ? `As of ${g.as_of}. New odds every few minutes` : g.phase === "live" ? `Updated ${Math.round((Date.now() - received) / 1000)}s ago, every ${state.live_every}s` : ""; }
 
 async function load() {
   try {

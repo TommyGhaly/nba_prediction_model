@@ -10,7 +10,7 @@ had never seen, and each beat a simple baseline.
 | **Players** | Minutes, points, rebounds, assists | Points off by 4.43, minutes by 4.59 | 4.68, 5.15 |
 | **Live** | Win odds during the game | Log loss 0.429 | 0.437 |
 
-**[Open the dashboard](https://tommyghaly.github.io/nba_prediction_model/):** picks and projections updated on GitHub about every 20 minutes on game days, live odds while my computer is running it, and a playable replay of the comeback below.
+**[Open the dashboard](https://tommyghaly.github.io/nba_prediction_model/):** picks and projections updated on GitHub every few minutes on game days, live odds while my computer is running it, and a playable replay of the comeback below.
 
 <img src="figures/live_odds_replay.png" width="640" alt="Win odds for the New York Knicks through Game 4 of the 2026 NBA Finals. They start at 56%, fall to 1% early in the fourth quarter, and end at 100% after a one-point win.">
 

@@ -1,6 +1,6 @@
 """Update the picks on GitHub's servers, so the public page works while my computer is off.
 
-.github/workflows/update-picks.yml runs this every 20 minutes or so during the season. Each run adds
+.github/workflows/update-picks.yml runs this every 5 minutes or so during the season. Each run adds
 finished games, reads the injury report, updates picks and projections, scores old ones, and writes:
 
   page.json, state.json   what the page shows and what the next run needs (branch "page", newest only)
@@ -33,7 +33,7 @@ from share import REPO, public_copy
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE = "cloud-data"
 MODELS = ["game_ridge", "players", "live"]
-FAILURES = 3  # this many failed checks in a row turn the job red
+FAILURES = 6  # this many failed checks in a row turn the job red: about half an hour
 
 
 def read(path):

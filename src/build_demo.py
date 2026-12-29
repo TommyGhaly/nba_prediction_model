@@ -79,7 +79,7 @@ def main():
 <p class="small soft">Lower is better, except for games picked correctly.</p></section></template>
 <template id="record-demo"><section class="panel" id="record-panel" hidden><h3>How this season's logged predictions did</h3><pre id="record" tabindex="0"></pre></section></template>
 <template id="about-demo"><section class="panel"><h3>About this page</h3>
-<p>Picks and projections are updated on GitHub about every 20 minutes on game days, as injury reports come out. When my computer is running the dashboard, this page is live: the odds move after every basket.</p>
+<p>Picks and projections are updated on GitHub every few minutes on game days, as injury reports come out. When my computer is running the dashboard, this page is live: the odds move after every basket.</p>
 <p>The replay uses models trained only on earlier seasons. The odds are the model's own, not a sportsbook's.</p>
 <p><a href="{REPO}">Code, method and full results on GitHub</a></p>
 <p class="small soft">Not affiliated with the NBA.</p></section></template>
