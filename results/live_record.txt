@@ -1,27 +1,36 @@
-Live record, results through December 28, 2026
+Live record, results through December 29, 2026
 
-Games: 4 scored, 9 waiting
+Games: 13 scored, 0 waiting
                     games  accuracy  log_loss  brier  margin_mae  margin_rmse
-with injury report    4.0      0.75     0.491  0.156       7.076        8.649
-last-game rule        4.0      0.75     0.516  0.168       6.343        8.315
-always picking home: 75.0% correct
+with injury report   13.0     0.846     0.494  0.156       11.88       15.434
+last-game rule       13.0     0.769     0.536  0.176       12.23       15.870
+always picking home: 76.9% correct
 
 Latest results
   2026-12-28  NOP at TOR: picked TOR (61%), TOR won by 13  right
   2026-12-28  CLE at BOS: picked BOS (80%), BOS won by 14  right
   2026-12-28  GSW at PHX: picked PHX (66%), PHX won by 3  right
   2026-12-28  MIN at DEN: picked DEN (57%), MIN won by 12  wrong
+  2026-12-29  CHI at ATL: picked ATL (65%), ATL won by 1  right
+  2026-12-29  ORL at CHA: picked CHA (55%), CHA won by 23  right
+  2026-12-29  LAC at IND: picked IND (66%), IND won by 2  right
+  2026-12-29  MIA at DAL: picked DAL (53%), DAL won by 16  right
+  2026-12-29  SAS at MEM: picked SAS (57%), SAS won by 19  right
+  2026-12-29  MIL at OKC: picked OKC (78%), OKC won by 12  right
+  2026-12-29  PHI at SAC: picked PHI (66%), PHI won by 43  right
+  2026-12-29  BKN at POR: picked POR (69%), POR won by 14  right
+  2026-12-29  HOU at LAL: picked HOU (54%), LAL won by 18  wrong
 
-Players: 80 projections scored; 3 did not play (7.5 expected)
+Players: 253 projections scored; 16 did not play (28.2 expected)
      model off by  simple average off by  inside range
-MIN          4.35                   4.56          0.86
-PTS          4.55                   4.71          0.89
-REB          1.93                   2.04          0.86
-AST          1.27                   1.35          0.90
+MIN          4.45                   4.56          0.86
+PTS          4.79                   4.85          0.83
+REB          1.82                   1.87          0.90
+AST          1.29                   1.32          0.93
 
 Biggest scoring surprises, latest day
-  Brandon Williams (GSW): projected 13, scored 34
-  Payton Pritchard (BOS): projected 13, scored 28
-  Cameron Johnson (DEN): projected 12, scored 0
-  Dejounte Murray (PHX): projected 12, scored 23
-  Zion Williamson (NOP): projected 22, scored 12
+  Reed Sheppard (HOU): projected 7, scored 23
+  Dominick Barlow (PHI): projected 7, scored 22
+  Deni Avdija (POR): projected 22, scored 34
+  Zach LaVine (SAC): projected 19, scored 7
+  De'Andre Hunter (SAC): projected 15, scored 4
