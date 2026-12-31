@@ -1,6 +1,7 @@
 name: Update picks
 
-# Every 5 minutes, the most GitHub allows, from late morning to after the last game, October to June. GitHub may start late.
+# GitHub starts scheduled jobs hours late or not at all, so each job keeps updating until the day's games
+# are over (scripts/cloud_loop.sh). The schedule only has to start one. October to June.
 on:
   schedule:
     - cron: "2-59/5 0-6,14-23 * 1-6,10-12 *"
@@ -8,6 +9,7 @@ on:
 
 permissions:
   contents: write
+  actions: write  # to start the next job
 
 concurrency:
   group: update-picks
@@ -18,7 +20,7 @@ env:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -50,26 +52,12 @@ jobs:
           git worktree add -q -B page ../page origin/page
           cp ../cloud/predictions/*.csv predictions/
 
-      - name: Update
+      - name: Update until the games are over
         id: update
-        run: python src/cloud.py ../page
-
-      - name: Save the logs
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          mkdir -p ../cloud/results
-          cp predictions/*.csv ../cloud/predictions/
-          cp results/live_record.txt ../cloud/results/
-          cd ../cloud
-          git add -A
-          git diff --cached --quiet || { git commit -qm "Update predictions"; git push -q origin cloud; }
-      - name: Update the page
-        run: |
-          cd ../page
-          git add page.json state.json
-          git commit -q --amend --reset-author -m "Newest picks"
-          git push -q --force origin page
+          scripts/cloud_loop.sh
       - name: Keep the added games for the next run
         if: steps.update.outputs.added != '0'
         uses: actions/cache/save@v4
@@ -79,6 +67,9 @@ jobs:
             data/team_advanced.parquet
             data/player_games.parquet
           key: tables-${{ steps.data.outputs.id }}-${{ github.run_id }}
+      - name: Start the next job if games are left
+        if: steps.update.outputs.more == 'yes'
+        run: gh workflow run update-picks.yml --ref "$GITHUB_REF_NAME"
       - name: Report repeated problems
         if: steps.update.outputs.failed == 'yes'
-        run: echo "::error::The last six updates had problems. See the Update step." && exit 1
+        run: echo "::error::Updates kept failing. See the Update step." && exit 1

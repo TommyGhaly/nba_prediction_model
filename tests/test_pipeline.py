@@ -600,3 +600,14 @@ def test_cloud_page_keeps_results_until_the_next_ones(tmp_path):
     games, earlier = cloud.combine([game("c", "live")], {"games": games, "earlier": earlier})
     assert [g["id"] for g in earlier] == ["a", "b"]
     assert cloud.combine([game("c", "final")], {"games": games, "earlier": earlier})[1] == []
+
+
+def test_cloud_waits_only_while_games_are_left():
+    import cloud
+    now = pd.Timestamp("2026-12-31T01:00Z")
+    game = lambda phase, tip="2026-12-31T00:00Z": {"phase": phase, "tipoff": tip}
+    assert cloud.seconds_to_next([game("final"), game("live")], now) == 120
+    assert cloud.seconds_to_next([game("final"), game("before", "2026-12-31T03:00Z")], now) == 300
+    assert cloud.seconds_to_next([game("before", "2026-12-31T09:00Z")], now) == 1800
+    assert cloud.seconds_to_next([game("final"), game("before", "2026-12-30T18:00Z")], now) == 0  # postponed
+    assert cloud.seconds_to_next([], now) == 0

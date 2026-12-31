@@ -1,6 +1,7 @@
 """Update the picks on GitHub's servers, so the public page works while my computer is off.
 
-.github/workflows/update-picks.yml runs this every 5 minutes or so during the season. Each run adds
+.github/workflows/update-picks.yml runs this every few minutes until the day's games are over (see
+scripts/cloud_loop.sh). Each run adds
 finished games, reads the injury report, updates picks and projections, scores old ones, and writes:
 
   page.json, state.json   what the page shows and what the next run needs (branch "page", newest only)
@@ -33,7 +34,7 @@ from share import REPO, public_copy
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE = "cloud-data"
 MODELS = ["game_ridge", "players", "live"]
-FAILURES = 6  # this many failed checks in a row turn the job red: about half an hour
+FAILURES = 6  # this many failed checks in a row turn the job red
 
 
 def read(path):
@@ -75,12 +76,24 @@ def combine(games, page):
     return games, [g for i, g in old.items() if i not in today]
 
 
+def seconds_to_next(games, now=None):
+    """How long to wait before the next update. 0 when no games are left today."""
+    now = now or pd.Timestamp.now(tz="UTC")
+    if any(g["phase"] == "live" for g in games):
+        return 120
+    # A postponed game never starts, so stop waiting four hours after its tip-off
+    tips = [t for g in games if g["phase"] == "before" and (t := pd.Timestamp(g["tipoff"])) > now - pd.Timedelta(hours=4)]
+    if not tips:
+        return 0
+    return 300 if min(tips) < now + pd.Timedelta(hours=3) else 1800
+
+
 def update(folder):
     page, state = read(folder / "page.json"), read(folder / "state.json")
     board = Dashboard()
     board.load_results = lambda: None  # add_results has done it
     remember(board, page, state)
-    problems = []
+    problems, wait = [], 300
     try:
         added = add_results(state)
     except (Exception, SystemExit) as e:  # play_by_play stops the program when the server refuses
@@ -96,6 +109,7 @@ def update(folder):
     if board.live_at:
         board.live_due = time.time() + 600  # state() must not start another read
         now = board.state()
+        wait = seconds_to_next(now["games"])
         games, earlier = combine(now["games"], page)
         ids = {g["id"] for g in games}
         page = {**public_copy(now, None), "games": games, "earlier": earlier, "record": now["record"],
@@ -109,7 +123,7 @@ def update(folder):
     (folder / "state.json").write_text(json.dumps(clean(state), allow_nan=False))
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-            f.write(f"added={len(added)}\nfailed={'yes' if state['failures'] >= FAILURES else 'no'}\n")
+            f.write(f"added={len(added)}\nfailed={'yes' if state['failures'] >= FAILURES else 'no'}\nwait={wait}\n")
     print(f"report {board.report}, {len(page.get('games', []))} games on the page")
     print("\n".join(f"problem: {p}" for p in problems))
 
