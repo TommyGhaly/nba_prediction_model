@@ -1,13 +1,12 @@
 Live record, results through December 30, 2026
 
-Games: 17 scored, 2 waiting
+Games: 18 scored, 1 waiting
                     games  accuracy  log_loss  brier  margin_mae  margin_rmse
-with injury report   17.0     0.882     0.454  0.138      10.116       13.702
-last-game rule       17.0     0.824     0.502  0.160      10.799       14.261
-always picking home: 76.5% correct
+with injury report   18.0     0.889     0.449  0.135       9.726       13.336
+last-game rule       18.0     0.833     0.496  0.157      10.317       13.868
+always picking home: 72.2% correct
 
 Latest results
-  2026-12-28  GSW at PHX: picked PHX (66%), PHX won by 3  right
   2026-12-28  MIN at DEN: picked DEN (57%), MIN won by 12  wrong
   2026-12-29  CHI at ATL: picked ATL (65%), ATL won by 1  right
   2026-12-29  ORL at CHA: picked CHA (55%), CHA won by 23  right
@@ -22,17 +21,18 @@ Latest results
   2026-12-30  WAS at TOR: picked TOR (73%), TOR won by 13  right
   2026-12-30  BOS at CHI: picked BOS (80%), BOS won by 15  right
   2026-12-30  PHI at PHX: picked PHX (62%), PHX won by 6  right
+  2026-12-30  NYK at UTA: picked NYK (69%), NYK won by 4  right
 
-Players: 327 projections scored; 25 did not play (37.4 expected)
+Players: 343 projections scored; 28 did not play (39.7 expected)
      model off by  simple average off by  inside range
-MIN          4.34                   4.55          0.87
-PTS          4.70                   4.79          0.84
+MIN          4.32                   4.54          0.87
+PTS          4.69                   4.79          0.84
 REB          1.79                   1.82          0.91
-AST          1.30                   1.34          0.92
+AST          1.32                   1.36          0.91
 
 Biggest scoring surprises, latest day
   Miles Bridges (PHX): projected 17, scored 33
+  Svi Mykhailiuk (UTA): projected 9, scored 23
   Jaylen Brown (PHI): projected 23, scored 36
   Devin Booker (PHX): projected 26, scored 36
-  Collin Gillespie (PHX): projected 10, scored 19
-  Tyrese Maxey (PHI): projected 26, scored 34
+  OG Anunoby (NYK): projected 15, scored 25
