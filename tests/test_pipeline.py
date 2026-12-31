@@ -607,7 +607,10 @@ def test_cloud_waits_only_while_games_are_left():
     now = pd.Timestamp("2026-12-31T01:00Z")
     game = lambda phase, tip="2026-12-31T00:00Z": {"phase": phase, "tipoff": tip}
     assert cloud.seconds_to_next([game("final"), game("live")], now) == 120
-    assert cloud.seconds_to_next([game("final"), game("before", "2026-12-31T03:00Z")], now) == 300
+    assert cloud.seconds_to_next([game("final"), game("before", "2026-12-31T03:00Z")], now) == 1800
+    assert cloud.seconds_to_next([game("before", "2026-12-31T01:30Z")], now) == 600  # late scratches
+    assert cloud.seconds_to_next([game("before", "2026-12-31T01:15Z")], now) == 900  # tip-off
+    assert cloud.seconds_to_next([game("before", "2026-12-31T00:58Z")], now) == 120  # starting late
     assert cloud.seconds_to_next([game("before", "2026-12-31T09:00Z")], now) == 1800
     assert cloud.seconds_to_next([game("final"), game("before", "2026-12-30T18:00Z")], now) == 0  # postponed
-    assert cloud.seconds_to_next([], now) == 0
+    assert cloud.seconds_to_next([], now) is None

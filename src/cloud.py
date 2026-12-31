@@ -77,15 +77,24 @@ def combine(games, page):
 
 
 def seconds_to_next(games, now=None):
-    """How long to wait before the next update. 0 when no games are left today."""
+    """How long to wait before the next update. 0 when today's games are over, None when there are none.
+
+    Often during games. Before them only the injury report can change, so every half hour, plus once
+    20 minutes before each tip-off, when late scratches are known, and once at tip-off.
+    """
     now = now or pd.Timestamp.now(tz="UTC")
+    if not games:
+        return None
     if any(g["phase"] == "live" for g in games):
         return 120
     # A postponed game never starts, so stop waiting four hours after its tip-off
     tips = [t for g in games if g["phase"] == "before" and (t := pd.Timestamp(g["tipoff"])) > now - pd.Timedelta(hours=4)]
     if not tips:
         return 0
-    return 300 if min(tips) < now + pd.Timedelta(hours=3) else 1800
+    if min(tips) <= now:  # about to start
+        return 120
+    checks = [(t - now).total_seconds() - early for t in tips for early in (1200, 0)]
+    return int(min(1800, max(120, min(c for c in checks if c > 0))))
 
 
 def update(folder):
@@ -123,7 +132,7 @@ def update(folder):
     (folder / "state.json").write_text(json.dumps(clean(state), allow_nan=False))
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-            f.write(f"added={len(added)}\nfailed={'yes' if state['failures'] >= FAILURES else 'no'}\nwait={wait}\n")
+            f.write(f"added={len(added)}\nfailed={'yes' if state['failures'] >= FAILURES else 'no'}\nwait={'none' if wait is None else wait}\n")
     print(f"report {board.report}, {len(page.get('games', []))} games on the page")
     print("\n".join(f"problem: {p}" for p in problems))
 

@@ -24,6 +24,7 @@ while true; do
     failed=yes
   fi
   all_added=$((all_added + added))
+  [ "$wait" = none ] && break  # no games today
   # The box score of the last game can come after its final score, so look once more before stopping.
   if [ "$wait" = 0 ]; then
     quiet=$((quiet + 1)) wait=300
