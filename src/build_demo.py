@@ -77,7 +77,6 @@ def main():
 <tr><td>Minutes, average miss</td><td>5.15</td><td><b>4.59</b></td></tr>
 <tr><td>Points, average miss</td><td>4.68</td><td><b>4.43</b></td></tr></tbody></table>
 <p class="small soft">Lower is better, except for games picked correctly.</p></section></template>
-<template id="record-demo"><section class="panel" id="record-panel" hidden><h3>How this season's logged predictions did</h3><pre id="record" tabindex="0"></pre></section></template>
 <template id="about-demo"><section class="panel"><h3>About this page</h3>
 <p>Picks and projections are updated on GitHub every few minutes on game days, as injury reports come out. When my computer is running the dashboard, this page is live: the odds move after every basket.</p>
 <p>The replay uses models trained only on earlier seasons. The odds are the model's own, not a sportsbook's.</p>

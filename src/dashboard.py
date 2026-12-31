@@ -55,6 +55,7 @@ class Dashboard:
         self.notes, self.filed, self.chances, self.changes = {}, {}, {}, []
         self.games, self.live_at, self.live_due, self.live_failures, self.live_error = [], None, 0.0, 0, None
         self.live_every = 300
+        self.scores = None
         self.reading = threading.Lock()
         self.load_results = fetch_data.main  # cloud.py adds results another way
 
@@ -96,7 +97,7 @@ class Dashboard:
             except (Exception, SystemExit) as e:
                 self.error = f"Could not load new results ({type(e).__name__}). Using those already downloaded."
         try:
-            score.main()
+            self.scores = score.main()
         except Exception:
             traceback.print_exc()
         self.stage = "Loading the models"
@@ -229,7 +230,7 @@ class Dashboard:
             "checked": clock(self.checked_at), "live_at": f"{self.live_at:%-I:%M:%S %p}" if self.live_at else None,
             "live_error": self.live_error, "live_every": self.live_every, "results": f"{self.results_through:%B %-d}" if self.results_through is not None else None,
             "day": f"{self.day:%A, %B %-d}" if self.day else None, "games": games, "changes": self.changes,
-            "record": score.RECORD.read_text() if score.RECORD.exists() else ""})
+            "record": score.RECORD.read_text() if score.RECORD.exists() else "", "scores": self.scores})
 
 
 class Handler(BaseHTTPRequestHandler):

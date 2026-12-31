@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 REPO, BRANCH = "TommyGhaly/nba_prediction_model", "live"
 PAGE_ORIGIN = "https://tommyghaly.github.io"
 PORT = 8770
-PRIVATE = ("error", "live_error", "stage", "record", "auto", "changes")  # stays on this computer
+PRIVATE = ("error", "live_error", "stage", "record", "scores", "auto", "changes")  # stays on this computer
 
 
 def public_copy(state, key):

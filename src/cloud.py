@@ -122,6 +122,7 @@ def update(folder):
         games, earlier = combine(now["games"], page)
         ids = {g["id"] for g in games}
         page = {**public_copy(now, None), "games": games, "earlier": earlier, "record": now["record"],
+                "scores": now["scores"] or page.get("scores"),
                 "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
         state["chances"] = [[*k, float(v)] for k, v in board.chances.items() if k[0] in ids]
         state["report"] = board.report

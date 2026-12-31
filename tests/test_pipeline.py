@@ -211,6 +211,11 @@ def test_scoring_uses_the_last_prediction_for_each_game(raw, tmp_path, monkeypat
     text = score.score_games(raw[0])
     assert f"{len(home)} scored, 0 waiting" in text
     assert text.count("  right") == min(len(home), 15) and "wrong" not in text
+    monkeypatch.setattr(score, "PLAYER_LOG", tmp_path / "none.csv")
+    r = score.summary(raw[2], raw[0])
+    assert r["games"]["right"] == r["games"]["scored"] == len(home) and r["players"] is None
+    assert len(r["games"]["latest"]) == len(home)  # a day is never cut short
+    assert r["games"]["days"] == [{"date": "2024-01-15", "right": len(home), "scored": len(home)}]
 
 
 def test_player_scoring(raw, tmp_path, monkeypatch):
@@ -228,6 +233,10 @@ def test_player_scoring(raw, tmp_path, monkeypatch):
     assert "40 projections scored; 1 did not play (4.6 expected)" in text
     row = next(line.split() for line in text.splitlines() if line.startswith("PTS"))
     assert float(row[1]) == 0 and float(row[2]) > 2 and float(row[3]) == 1
+    monkeypatch.setattr(score, "GAME_LOG", tmp_path / "none.csv")
+    r = score.summary(raw[2][raw[2].GAME_DATE <= CUTOFF], raw[0])
+    assert r["games"] is None and (r["players"]["scored"], r["players"]["sat"]) == (40, 1)
+    assert [x["model"] for x in r["players"]["stats"]] == [0] * 4 and len(r["players"]["surprises"]) == 5
 
 
 

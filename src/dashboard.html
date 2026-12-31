@@ -61,9 +61,16 @@ th{font-weight:600;color:var(--soft);font-size:14px}th:first-child,td:first-chil
 ul{list-style:none;margin:0;padding:0}li{padding:8px 0;border-bottom:1px solid var(--line)}li:last-child{border:0}
 .pick{font-size:22px;font-weight:700;margin:0 0 12px}.tags{display:flex;flex-wrap:wrap;gap:6px}.tags li{border:1px solid var(--line);border-radius:7px;padding:3px 10px;font-size:15px}.tags li:last-child{border:1px solid var(--line)}.tags small{color:var(--soft)}.tags li.out,.tags li.out:last-child{border-color:var(--down);color:var(--down);background:color-mix(in srgb,var(--down) 12%,transparent)}.tags .out small{color:inherit;font-weight:700}
 .move{display:grid;grid-template-columns:4.6em 1fr;gap:12px;align-items:baseline}.move b{font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px 24px;margin:0 0 20px}
+.stats b{display:block;font-size:34px;line-height:1.15}.stats div:first-child b{font-size:52px;line-height:1}
+.record{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:20px 36px}.record h4{margin:0 0 6px;font-size:16px}
+.record .best{font-weight:700}.record td small{margin-left:4px}.record th,.record td{white-space:normal}.record th{vertical-align:bottom}
+.day{display:flex;justify-content:space-between;gap:12px;font-weight:600;padding:10px 0 4px;border-bottom:1px solid var(--line)}.day:first-of-type{padding-top:0}
+.result{display:grid;grid-template-columns:5.2em 1fr auto;gap:0 12px;align-items:baseline;font-variant-numeric:tabular-nums;font-size:15px;padding:6px 0}
+.result .mark{font-weight:600}.result .soft{white-space:nowrap}
 pre{margin:0;font:13px/1.5 ui-monospace,Menlo,monospace;overflow-x:auto}
 #tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);padding:7px 11px;border-radius:7px;font-size:14px;line-height:1.35;display:none;max-width:280px;z-index:2}
-@media(max-width:600px){#games{display:flex;overflow-x:auto;margin-inline:-16px;padding:3px 16px 8px}.game{flex:0 0 172px}h2{font-size:22px}.price b{font-size:42px}#tick{height:320px}.panel{padding:14px}table{font-size:14px}}
+@media(max-width:600px){#games{display:flex;overflow-x:auto;margin-inline:-16px;padding:3px 16px 8px}.game{flex:0 0 172px}h2{font-size:22px}.price b{font-size:42px}#tick{height:320px}.panel{padding:14px}table{font-size:14px}.record th,.record td{padding:7px 5px}.result{font-size:14px;gap:0 8px;grid-template-columns:4.8em 1fr auto}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -82,9 +89,9 @@ pre{margin:0;font:13px/1.5 ui-monospace,Menlo,monospace;overflow-x:auto}
 </div></header>
 <main><div class="wrap">
   <div id="alerts"></div><div id="games"></div><div id="detail"></div>
+  <div id="record"></div>
   <div class="two">
     <section class="panel"><h3>What the injury reports changed</h3><div id="changes"></div></section>
-    <section class="panel"><h3>How past predictions did</h3><pre id="record" tabindex="0"></pre></section>
   </div>
 </div></main>
 <div id="tip"></div>
@@ -306,6 +313,50 @@ function card(g) {
     h("div", {class: "row"}, ...line("away"), ...line("home")), g.ticks.length > 1 ? spark : "");
 }
 
+// How the season's logged predictions did (score.py). Redrawn only when it changes.
+let shownRecord = null;
+function showRecord(d) {
+  const key = JSON.stringify([d?.scores, d?.record]); if (key === shownRecord) return; shownRecord = key;
+  const r = d?.scores, G = r?.games, P = r?.players, box = $("record");
+  if (!G && !P) { box.replaceChildren(...d?.record ? [h("section", {class: "panel"}, h("h3", {}, "This season's record"), h("pre", {tabindex: 0}, d.record))] : []); return; }
+  const stat = (big, name, note) => h("div", {}, h("b", {}, big), h("div", {}, name), h("div", {class: "small soft"}, note));
+  const table = (heads, rows) => h("div", {class: "scroll"}, h("table", {}, h("thead", {}, h("tr", {}, ...heads.map(t => h("th", {scope: "col"}, t)))), h("tbody", {}, ...rows)));
+  // One measure across the methods, with the best value in bold.
+  const line = (name, values, show, high) => { const best = (high ? Math.max : Math.min)(...values.filter(v => v !== null).map(v => +v.toFixed(3)));
+    return h("tr", {}, h("td", {}, name), ...values.map(v => h("td", v !== null && +v.toFixed(3) === best ? {class: "best"} : {}, v === null ? "–" : show(v)))); };
+  const date = t => new Date(t + "T12:00").toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"}), two = v => v.toFixed(2), three = v => v.toFixed(3);
+  const names = {MIN: "Minutes", PTS: "Points", REB: "Rebounds", AST: "Assists"}, pts = P?.stats.find(x => x.stat === "PTS"), parts = [];
+  if (G) {
+    parts.push(h("div", {}, h("h4", {}, "Game accuracy"), table(["", "Model", "Last game's lineup", "Always home"], [
+        line("Picked right", [G.report.accuracy, G.last_game.accuracy, G.home_right / G.scored], v => pct(v, 1), true),
+        line("Margin, average miss", [G.report.margin_mae, G.last_game.margin_mae, null], v => v.toFixed(1)),
+        line("Win odds, log loss", [G.report.log_loss, G.last_game.log_loss, null], three),
+        line("Win odds, Brier score", [G.report.brier, G.last_game.brier, null], three)]),
+      h("p", {class: "small soft"}, "Lower is better, except for picks. Best in bold.", G.scored < 100 ? ` ${G.scored} games is a small sample, so expect these to move.` : "")));
+  }
+  if (P) {
+    parts.push(h("div", {}, h("h4", {}, "Player accuracy"), table(["Average miss", "Model", "Simple average", "In likely range"], P.stats.map(x => {
+        const row = line(names[x.stat] ?? x.stat, [x.model, x.simple], two); row.append(h("td", {}, pct(x.inside))); return row; })),
+      h("p", {class: "small soft"}, `The likely range should hold about 80%. ${P.sat} projected players did not play; the model expected ${Math.round(P.sat_expected)}.`)));
+  }
+  if (G) {
+    const days = [...new Set(G.latest.map(g => g.date))].reverse();
+    parts.push(h("div", {}, h("h4", {}, "Latest picks"), ...days.flatMap(t => { const total = G.days.find(x => x.date === t);
+      return [h("div", {class: "day"}, h("span", {}, date(t)), total ? h("span", {}, `${total.right} of ${total.scored} right`) : ""),
+        ...G.latest.filter(g => g.date === t).reverse().map(g => { const home = g.home_win >= .5, right = home === g.margin > 0;
+          return h("div", {class: "result"}, h("span", {class: `mark ${right ? "up" : "down"}`}, right ? "✓ Right" : "✗ Wrong"),
+            h("span", {}, `${g.away} at ${g.home}, `, h("span", {class: "soft"}, `picked ${home ? g.home : g.away} ${pct(home ? g.home_win : 1 - g.home_win)}`)), h("span", {}, `${g.margin > 0 ? g.home : g.away} by ${Math.abs(g.margin)}`)); })]; })));
+  }
+  if (P?.surprises.length) parts.push(h("div", {}, h("h4", {}, "Biggest scoring surprises, latest day"), table(["Player", "Projected", "Scored", "Difference"], P.surprises.map(x => { const by = Math.round(x.scored) - Math.round(x.projected);
+    return h("tr", {}, h("td", {}, x.name, h("small", {}, x.team)), h("td", {}, x.projected.toFixed(0)), h("td", {}, h("b", {}, x.scored.toFixed(0))), h("td", {}, by > 0 ? `+${by}` : `−${-by}`)); }))));
+  box.replaceChildren(h("section", {class: "panel"}, h("div", {class: "head"}, h("h2", {}, "This season's record"), h("span", {class: "soft"}, `Results through ${r.through}`)),
+    h("div", {class: "stats"}, ...[G && stat(pct(G.right / G.scored), "of games picked right", `${G.right} of ${G.scored}${G.waiting ? `, ${G.waiting} still to score` : ""}`),
+      G && stat(G.report.margin_mae.toFixed(1), "points off the final margin", "average miss per game"),
+      P && stat(P.scored.toLocaleString(), "player projections scored", `${P.sat} more did not play`),
+      pts && stat(pct(pts.inside), "of scoring in the likely range", `off by ${pts.model.toFixed(1)} points on average`)].filter(Boolean)),
+    h("div", {class: "record"}, ...parts)));
+}
+
 function draw() {
   const d = state, focus = document.activeElement?.id;
   if (!d.games.some(g => g.id === chosen)) chosen = (demo && !feed && !saved && d.games[0] || d.games.find(g => g.phase === "live") || d.games.find(g => g.phase === "before") || d.games[0])?.id ?? null;
@@ -320,9 +371,10 @@ function draw() {
     ...g.ticks.length ? [livePanel(g)] : [],
     ...replay ? [] : [...g.ticks.length ? [h("div", {class: "two"}, swings(g), teamStats(g))] : [], h("div", {class: "two"}, pregame(g), demo && !g.pregame?.home_note ? "" : availability(g)), players(g)].filter(Boolean)] : []);
   const scroll = document.querySelector(".scroll"); if (scroll) scroll.scrollLeft = at;
-  if (demo) { if (saved) { $("record").textContent = saved.record; $("record-panel").hidden = false; } return; }
+  showRecord(demo ? saved : d);
+  if (demo) return;
   $("changes").replaceChildren(d.changes.length ? h("ul", {}, ...d.changes.map(c => h("li", {}, h("b", {}, `${c.at}, ${c.game}: `), `${c.home} ${pct(c.from)} to ${pct(c.to)} `, move(c.to - c.from), ...c.people.map(t => h("div", {class: "small soft"}, t))))) : h("p", {class: "soft"}, "No changes since you opened the dashboard."));
-  $("record").textContent = d.record; age();
+  age();
   if (focus && document.activeElement?.id !== focus) $(focus)?.focus({preventScroll: true});
 }
 // As many cards per row as fit, without leaving one alone on the last row.
@@ -380,7 +432,7 @@ $("auto").onchange = e => post("/api/auto/" + (e.target.checked ? "on" : "off"))
 addEventListener("resize", () => { fit(); if (ticker.svg?.isConnected) ticker.paint(); });
 if (demo) {
   document.querySelector(".controls").replaceChildren(h("a", {class: "code", href: demo.repo}, "See the code"));
-  $("changes").closest(".two").replaceChildren(...["results", "about", "record"].map(id => $(id + "-demo").content.cloneNode(true)));
+  $("changes").closest(".two").replaceChildren(...["results", "about"].map(id => $(id + "-demo").content.cloneNode(true)));
   state = demo; draw(); find(); look(); setInterval(find, 60000); setInterval(look, 120000); addEventListener("visibilitychange", () => { look(); find(); }); setInterval(age, 1000);
 } else { load(); setInterval(load, 2000); setInterval(age, 1000); }
 }
