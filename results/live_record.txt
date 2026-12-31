@@ -1,13 +1,12 @@
 Live record, results through December 30, 2026
 
-Games: 16 scored, 3 waiting
+Games: 17 scored, 2 waiting
                     games  accuracy  log_loss  brier  margin_mae  margin_rmse
-with injury report   16.0     0.875     0.452  0.137      10.633       14.116
-last-game rule       16.0     0.812     0.496  0.157      11.215       14.663
-always picking home: 75.0% correct
+with injury report   17.0     0.882     0.454  0.138      10.116       13.702
+last-game rule       17.0     0.824     0.502  0.160      10.799       14.261
+always picking home: 76.5% correct
 
 Latest results
-  2026-12-28  CLE at BOS: picked BOS (80%), BOS won by 14  right
   2026-12-28  GSW at PHX: picked PHX (66%), PHX won by 3  right
   2026-12-28  MIN at DEN: picked DEN (57%), MIN won by 12  wrong
   2026-12-29  CHI at ATL: picked ATL (65%), ATL won by 1  right
@@ -22,17 +21,18 @@ Latest results
   2026-12-30  NOP at DET: picked DET (77%), DET won by 18  right
   2026-12-30  WAS at TOR: picked TOR (73%), TOR won by 13  right
   2026-12-30  BOS at CHI: picked BOS (80%), BOS won by 15  right
+  2026-12-30  PHI at PHX: picked PHX (62%), PHX won by 6  right
 
-Players: 310 projections scored; 23 did not play (35.4 expected)
+Players: 327 projections scored; 25 did not play (37.4 expected)
      model off by  simple average off by  inside range
-MIN          4.37                   4.54          0.87
-PTS          4.63                   4.72          0.84
-REB          1.81                   1.84          0.90
-AST          1.29                   1.34          0.93
+MIN          4.34                   4.55          0.87
+PTS          4.70                   4.79          0.84
+REB          1.79                   1.82          0.91
+AST          1.30                   1.34          0.92
 
 Biggest scoring surprises, latest day
-  Reed Sheppard (HOU): projected 7, scored 23
-  Dominick Barlow (PHI): projected 7, scored 22
-  RJ Barrett (TOR): projected 22, scored 35
-  Bennedict Mathurin (NOP): projected 7, scored 20
-  Deni Avdija (POR): projected 22, scored 34
+  Miles Bridges (PHX): projected 17, scored 33
+  Jaylen Brown (PHI): projected 23, scored 36
+  Devin Booker (PHX): projected 26, scored 36
+  Collin Gillespie (PHX): projected 10, scored 19
+  Tyrese Maxey (PHI): projected 26, scored 34
