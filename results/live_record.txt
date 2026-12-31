@@ -1,4 +1,4 @@
-Live record, results through December 30, 2026
+Live record, results through December 31, 2026
 
 Games: 19 scored, 0 waiting
                     games  accuracy  log_loss  brier  margin_mae  margin_rmse
