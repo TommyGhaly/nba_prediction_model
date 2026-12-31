@@ -1,13 +1,12 @@
 Live record, results through December 30, 2026
 
-Games: 18 scored, 1 waiting
+Games: 19 scored, 0 waiting
                     games  accuracy  log_loss  brier  margin_mae  margin_rmse
-with injury report   18.0     0.889     0.449  0.135       9.726       13.336
-last-game rule       18.0     0.833     0.496  0.157      10.317       13.868
-always picking home: 72.2% correct
+with injury report   19.0     0.842     0.470  0.146       9.398       13.005
+last-game rule       19.0     0.789     0.526  0.171      10.118       13.582
+always picking home: 73.7% correct
 
 Latest results
-  2026-12-28  MIN at DEN: picked DEN (57%), MIN won by 12  wrong
   2026-12-29  CHI at ATL: picked ATL (65%), ATL won by 1  right
   2026-12-29  ORL at CHA: picked CHA (55%), CHA won by 23  right
   2026-12-29  LAC at IND: picked IND (66%), IND won by 2  right
@@ -22,17 +21,18 @@ Latest results
   2026-12-30  BOS at CHI: picked BOS (80%), BOS won by 15  right
   2026-12-30  PHI at PHX: picked PHX (62%), PHX won by 6  right
   2026-12-30  NYK at UTA: picked NYK (69%), NYK won by 4  right
+  2026-12-30  HOU at GSW: picked HOU (57%), GSW won by 1  wrong
 
-Players: 343 projections scored; 28 did not play (39.7 expected)
+Players: 357 projections scored; 33 did not play (42.3 expected)
      model off by  simple average off by  inside range
-MIN          4.32                   4.54          0.87
-PTS          4.69                   4.79          0.84
-REB          1.79                   1.82          0.91
-AST          1.32                   1.36          0.91
+MIN          4.28                   4.58          0.87
+PTS          4.66                   4.80          0.84
+REB          1.76                   1.80          0.91
+AST          1.32                   1.36          0.92
 
 Biggest scoring surprises, latest day
   Miles Bridges (PHX): projected 17, scored 33
   Svi Mykhailiuk (UTA): projected 9, scored 23
   Jaylen Brown (PHI): projected 23, scored 36
+  Jabari Smith Jr. (HOU): projected 16, scored 28
   Devin Booker (PHX): projected 26, scored 36
-  OG Anunoby (NYK): projected 15, scored 25
