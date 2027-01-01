@@ -1,6 +1,6 @@
 Live record, results through December 31, 2026
 
-Games: 24 scored, 0 waiting
+Games: 24 scored, 6 waiting
                     games  accuracy  log_loss  brier  margin_mae  margin_rmse
 with injury report   24.0     0.833     0.488  0.154       9.790       13.097
 last-game rule       24.0     0.750     0.537  0.177      10.503       13.711
