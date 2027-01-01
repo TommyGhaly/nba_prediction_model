@@ -1,13 +1,12 @@
 Live record, results through December 31, 2026
 
-Games: 20 scored, 4 waiting
+Games: 21 scored, 3 waiting
                     games  accuracy  log_loss  brier  margin_mae  margin_rmse
-with injury report   20.0      0.80     0.489  0.155       9.509       12.939
-last-game rule       20.0      0.75     0.540  0.178      10.159       13.462
-always picking home: 70.0% correct
+with injury report   21.0     0.810     0.489  0.154      10.007       13.358
+last-game rule       21.0     0.762     0.538  0.177      10.644       13.868
+always picking home: 66.7% correct
 
 Latest results
-  2026-12-29  ORL at CHA: picked CHA (55%), CHA won by 23  right
   2026-12-29  LAC at IND: picked IND (66%), IND won by 2  right
   2026-12-29  MIA at DAL: picked DAL (53%), DAL won by 16  right
   2026-12-29  SAS at MEM: picked SAS (57%), SAS won by 19  right
@@ -22,13 +21,14 @@ Latest results
   2026-12-30  NYK at UTA: picked NYK (69%), NYK won by 4  right
   2026-12-30  HOU at GSW: picked HOU (57%), GSW won by 1  wrong
   2026-12-31  DEN at MIN: picked MIN (57%), DEN won by 9  wrong
+  2026-12-31  BKN at SAC: picked BKN (61%), BKN won by 24  right
 
-Players: 372 projections scored; 34 did not play (43.5 expected)
+Players: 391 projections scored; 34 did not play (44.4 expected)
      model off by  simple average off by  inside range
-MIN          4.26                   4.58          0.87
-PTS          4.67                   4.78          0.85
-REB          1.77                   1.81          0.91
-AST          1.34                   1.38          0.91
+MIN          4.30                   4.61          0.87
+PTS          4.64                   4.76          0.85
+REB          1.76                   1.79          0.92
+AST          1.33                   1.36          0.92
 
 Biggest scoring surprises, latest day
   Miles Bridges (PHX): projected 17, scored 33
