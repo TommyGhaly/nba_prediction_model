@@ -1,13 +1,12 @@
 Live record, results through December 31, 2026
 
-Games: 22 scored, 2 waiting
+Games: 23 scored, 1 waiting
                     games  accuracy  log_loss  brier  margin_mae  margin_rmse
-with injury report   22.0     0.818     0.479  0.150       9.778       13.094
-last-game rule       22.0     0.773     0.525  0.171      10.430       13.608
-always picking home: 63.6% correct
+with injury report   23.0     0.826     0.480  0.150       9.410       12.809
+last-game rule       23.0     0.783     0.525  0.171      10.053       13.314
+always picking home: 65.2% correct
 
 Latest results
-  2026-12-29  MIA at DAL: picked DAL (53%), DAL won by 16  right
   2026-12-29  SAS at MEM: picked SAS (57%), SAS won by 19  right
   2026-12-29  MIL at OKC: picked OKC (78%), OKC won by 12  right
   2026-12-29  PHI at SAC: picked PHI (66%), PHI won by 43  right
@@ -21,18 +20,19 @@ Latest results
   2026-12-30  HOU at GSW: picked HOU (57%), GSW won by 1  wrong
   2026-12-31  DEN at MIN: picked MIN (57%), DEN won by 9  wrong
   2026-12-31  BKN at SAC: picked BKN (61%), BKN won by 24  right
+  2026-12-31  MIA at OKC: picked OKC (60%), OKC won by 5  right
   2026-12-31  LAL at NOP: picked LAL (76%), LAL won by 5  right
 
-Players: 407 projections scored; 39 did not play (46.6 expected)
+Players: 424 projections scored; 45 did not play (48.7 expected)
      model off by  simple average off by  inside range
-MIN          4.33                   4.65          0.87
-PTS          4.69                   4.80          0.85
-REB          1.76                   1.80          0.91
-AST          1.34                   1.37          0.91
+MIN          4.30                   4.59          0.87
+PTS          4.67                   4.76          0.85
+REB          1.77                   1.82          0.91
+AST          1.34                   1.37          0.92
 
 Biggest scoring surprises, latest day
+  Ryan Conwell (MIA): projected 6, scored 17
+  Isaiah Hartenstein (OKC): projected 11, scored 0
+  Shai Gilgeous-Alexander (OKC): projected 30, scored 40
   Austin Reaves (LAL): projected 23, scored 33
   Jeremiah Fears (NOP): projected 18, scored 27
-  Bennedict Mathurin (NOP): projected 11, scored 20
-  Jake LaRavia (LAL): projected 7, scored 16
-  Derik Queen (NOP): projected 12, scored 20
