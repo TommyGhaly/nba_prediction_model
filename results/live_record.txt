@@ -1,13 +1,12 @@
 Live record, results through January 1, 2027
 
-Games: 26 scored, 4 waiting
+Games: 27 scored, 3 waiting
                     games  accuracy  log_loss  brier  margin_mae  margin_rmse
-with injury report   26.0     0.846     0.475  0.148      10.461       13.819
-last-game rule       26.0     0.769     0.517  0.168      11.009       14.351
-always picking home: 65.4% correct
+with injury report   27.0     0.852      0.47  0.145      10.329       13.626
+last-game rule       27.0     0.778      0.51  0.165      10.852       14.143
+always picking home: 66.7% correct
 
 Latest results
-  2026-12-29  BKN at POR: picked POR (69%), POR won by 14  right
   2026-12-29  HOU at LAL: picked HOU (54%), LAL won by 18  wrong
   2026-12-30  NOP at DET: picked DET (77%), DET won by 18  right
   2026-12-30  WAS at TOR: picked TOR (73%), TOR won by 13  right
@@ -21,18 +20,19 @@ Latest results
   2026-12-31  LAL at NOP: picked LAL (76%), LAL won by 5  right
   2026-12-31  NYK at PHX: picked PHX (51%), PHX won by 19  right
   2027-01-01  SAS at WAS: picked SAS (75%), SAS won by 19  right
+  2027-01-01  ORL at DET: picked DET (72%), DET won by 15  right
   2027-01-01  LAC at TOR: picked TOR (70%), TOR won by 35  right
 
-Players: 472 projections scored; 49 did not play (54.7 expected)
+Players: 490 projections scored; 49 did not play (55.5 expected)
      model off by  simple average off by  inside range
-MIN          4.25                   4.52          0.88
-PTS          4.70                   4.79          0.85
-REB          1.81                   1.85          0.90
+MIN          4.23                   4.49          0.88
+PTS          4.69                   4.77          0.84
+REB          1.82                   1.86          0.90
 AST          1.34                   1.37          0.92
 
 Biggest scoring surprises, latest day
   Keaton Wagler (LAC): projected 13, scored 27
   Collin Murray-Boyles (TOR): projected 15, scored 28
   Brook Lopez (LAC): projected 12, scored 0
-  Brandon Ingram (LAC): projected 16, scored 8
-  Jamal Shead (TOR): projected 9, scored 2
+  Wendell Carter Jr. (ORL): projected 10, scored 20
+  Daniss Jenkins (DET): projected 15, scored 25
