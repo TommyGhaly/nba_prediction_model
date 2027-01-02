@@ -1,13 +1,12 @@
 Live record, results through January 1, 2027
 
-Games: 28 scored, 2 waiting
+Games: 29 scored, 1 waiting
                     games  accuracy  log_loss  brier  margin_mae  margin_rmse
-with injury report   28.0     0.857     0.465  0.143      10.108       13.403
-last-game rule       28.0     0.786     0.503  0.161      10.589       13.903
-always picking home: 64.3% correct
+with injury report   29.0     0.828     0.496  0.157      10.420       13.642
+last-game rule       29.0     0.759     0.515  0.167      10.654       13.856
+always picking home: 62.1% correct
 
 Latest results
-  2026-12-30  NOP at DET: picked DET (77%), DET won by 18  right
   2026-12-30  WAS at TOR: picked TOR (73%), TOR won by 13  right
   2026-12-30  BOS at CHI: picked BOS (80%), BOS won by 15  right
   2026-12-30  PHI at PHX: picked PHX (62%), PHX won by 6  right
@@ -22,13 +21,14 @@ Latest results
   2027-01-01  ORL at DET: picked DET (72%), DET won by 15  right
   2027-01-01  LAC at TOR: picked TOR (70%), TOR won by 35  right
   2027-01-01  PHI at MIL: picked PHI (71%), PHI won by 12  right
+  2027-01-01  DAL at HOU: picked HOU (74%), DAL won by 10  wrong
 
-Players: 507 projections scored; 53 did not play (59.3 expected)
+Players: 520 projections scored; 54 did not play (62.2 expected)
      model off by  simple average off by  inside range
-MIN          4.25                   4.49          0.88
-PTS          4.67                   4.79          0.84
-REB          1.81                   1.85          0.90
-AST          1.35                   1.37          0.92
+MIN          4.25                   4.51          0.88
+PTS          4.66                   4.77          0.85
+REB          1.80                   1.84          0.90
+AST          1.36                   1.38          0.92
 
 Biggest scoring surprises, latest day
   Tyler Herro (MIL): projected 20, scored 35
