@@ -1,13 +1,12 @@
 Live record, results through January 1, 2027
 
-Games: 27 scored, 3 waiting
+Games: 28 scored, 2 waiting
                     games  accuracy  log_loss  brier  margin_mae  margin_rmse
-with injury report   27.0     0.852      0.47  0.145      10.329       13.626
-last-game rule       27.0     0.778      0.51  0.165      10.852       14.143
-always picking home: 66.7% correct
+with injury report   28.0     0.857     0.465  0.143      10.108       13.403
+last-game rule       28.0     0.786     0.503  0.161      10.589       13.903
+always picking home: 64.3% correct
 
 Latest results
-  2026-12-29  HOU at LAL: picked HOU (54%), LAL won by 18  wrong
   2026-12-30  NOP at DET: picked DET (77%), DET won by 18  right
   2026-12-30  WAS at TOR: picked TOR (73%), TOR won by 13  right
   2026-12-30  BOS at CHI: picked BOS (80%), BOS won by 15  right
@@ -22,17 +21,18 @@ Latest results
   2027-01-01  SAS at WAS: picked SAS (75%), SAS won by 19  right
   2027-01-01  ORL at DET: picked DET (72%), DET won by 15  right
   2027-01-01  LAC at TOR: picked TOR (70%), TOR won by 35  right
+  2027-01-01  PHI at MIL: picked PHI (71%), PHI won by 12  right
 
-Players: 490 projections scored; 49 did not play (55.5 expected)
+Players: 507 projections scored; 53 did not play (59.3 expected)
      model off by  simple average off by  inside range
-MIN          4.23                   4.49          0.88
-PTS          4.69                   4.77          0.84
-REB          1.82                   1.86          0.90
-AST          1.34                   1.37          0.92
+MIN          4.25                   4.49          0.88
+PTS          4.67                   4.79          0.84
+REB          1.81                   1.85          0.90
+AST          1.35                   1.37          0.92
 
 Biggest scoring surprises, latest day
+  Tyler Herro (MIL): projected 20, scored 35
   Keaton Wagler (LAC): projected 13, scored 27
+  Anfernee Simons (PHI): projected 13, scored 0
   Collin Murray-Boyles (TOR): projected 15, scored 28
   Brook Lopez (LAC): projected 12, scored 0
-  Wendell Carter Jr. (ORL): projected 10, scored 20
-  Daniss Jenkins (DET): projected 15, scored 25
